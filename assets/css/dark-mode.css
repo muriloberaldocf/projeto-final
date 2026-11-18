@@ -2213,6 +2213,104 @@ html.dark #bottomNavBar a.text-\[\#6842C2\] {
     color: #a5b4fc !important;
 }
 
+/* ==========================================================================
+   29. TRILHA SVG AVANÇADA NO MODO ESCURO
+   ========================================================================== */
+html.dark {
+    --trail-casing-color: #151c28;
+    --trail-casing-completed: #064e3b;
+    --trail-casing-active: #312e81;
+    --trail-locked-track: #2c3852;
+    --trail-locked-dash: #64748b;
+    --trail-highlight: rgba(255, 255, 255, 0.28);
+    --trail-shadow-color: rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================================================
+   30. EXEMPLOS PRÁTICOS PASSO A PASSO & MATH CHIPS NO MODO ESCURO
+   ========================================================================== */
+html.dark .theory-example-step {
+    background: #1d2535 !important;
+    border-color: #384660 !important;
+    color: #e2e8f0 !important;
+}
+html.dark .theory-example-step-badge {
+    background: rgba(99, 102, 241, 0.25) !important;
+    color: #a5b4fc !important;
+    border-color: rgba(129, 140, 248, 0.4) !important;
+}
+html.dark .theory-example-callout {
+    background: rgba(245, 158, 11, 0.14) !important;
+    border-color: rgba(245, 158, 11, 0.35) !important;
+    color: #fde68a !important;
+}
+html.dark .theory-math-chip {
+    background: rgba(99, 102, 241, 0.24) !important;
+    color: #c7d2fe !important;
+    border-color: rgba(129, 140, 248, 0.4) !important;
+}
+html.dark .theory-inline-code {
+    background: #2c3852 !important;
+    color: #a5b4fc !important;
+}
+html.dark .theory-example-problem {
+    background: rgba(99, 102, 241, 0.16) !important;
+    border-color: rgba(129, 140, 248, 0.35) !important;
+    color: #e0e7ff !important;
+}
+html.dark .theory-example-data {
+    background: #172030 !important;
+    border-color: #334155 !important;
+    color: #cbd5e1 !important;
+}
+html.dark .theory-example-block-label {
+    color: #a5b4fc !important;
+}
+html.dark .theory-example-data .theory-example-block-label {
+    color: #94a3b8 !important;
+}
+html.dark .theory-example-result {
+    background: rgba(16, 185, 129, 0.15) !important;
+    border-color: rgba(52, 211, 153, 0.35) !important;
+    color: #a7f3d0 !important;
+}
+html.dark .theory-visual-card {
+    background: #1d2535 !important;
+    border-color: #384660 !important;
+}
+html.dark .theory-visual-header {
+    background: rgba(99, 102, 241, 0.2) !important;
+    border-bottom-color: #384660 !important;
+    color: #c7d2fe !important;
+}
+html.dark .theory-visual-table th {
+    background: #253147 !important;
+    color: #cbd5e1 !important;
+    border-bottom-color: #384660 !important;
+}
+html.dark .theory-visual-table td {
+    color: #e2e8f0 !important;
+    border-bottom-color: #2c3852 !important;
+}
+html.dark .theory-visual-table tbody tr:nth-child(even) {
+    background: #222b3e !important;
+}
+html.dark .btn-eliminate-option {
+    background: #1d2535 !important;
+    border-color: #384660 !important;
+    color: #94a3b8 !important;
+}
+html.dark .btn-eliminate-option:hover,
+html.dark .quiz-card-aprova.eliminated .btn-eliminate-option {
+    background: rgba(244, 63, 94, 0.22) !important;
+    border-color: rgba(251, 113, 133, 0.45) !important;
+    color: #fda4af !important;
+}
+html.dark .quiz-card-aprova.eliminated {
+    background-color: #192130 !important;
+    opacity: 0.45 !important;
+}
+
 
 
 

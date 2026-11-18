@@ -283,6 +283,11 @@ SAÍDA ESTRITAMENTE EM JSON VÁLIDO (SEM BLOCOS MARKDOWN, SEM TEXTO ADICIONAL):
 PROMPT;
 
 // 7. Chamada à Inteligência Artificial (Gemini 2.5 Pro)
+// Liberar lock de sessão antes da requisição longa via cURL para não travar outras abas do aluno
+$geminiConfigPreload = getGeminiConfig();
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 $geminiResponse = callGeminiForEssay($prompt, $inlineFileData);
 
 if (!$geminiResponse['success']) {

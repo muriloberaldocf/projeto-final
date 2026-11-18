@@ -2774,16 +2774,22 @@ require_once __DIR__ . '/includes/header.php';
 
             if (totalLinhas > 30) {
                 if (alerta) {
-                    alerta.textContent = '🚨 Excedeu o limite de 30 linhas';
+                    alerta.textContent = '🚨 Excedeu o limite de 30 linhas da folha oficial';
                     alerta.classList.remove('hidden');
                 }
                 if (badgeLinhas) badgeLinhas.className = 'px-3 py-1 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono font-black border border-rose-300 dark:border-rose-800';
             } else if (totalLinhas > 0 && totalLinhas < 7) {
                 if (alerta) {
-                    alerta.textContent = '⚠️ Mínimo de 7 linhas';
+                    alerta.textContent = '⚠️ Risco de Nota Zero (mínimo de 7 linhas no ENEM)';
                     alerta.classList.remove('hidden');
                 }
                 if (badgeLinhas) badgeLinhas.className = 'px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-mono font-black border border-amber-300 dark:border-amber-800';
+            } else if (totalLinhas >= 7 && paragrafos > 0 && paragrafos < 3) {
+                if (alerta) {
+                    alerta.textContent = '💡 Estruture em 4 parágrafos (Intro, D1, D2, Conclusão)';
+                    alerta.classList.remove('hidden');
+                }
+                if (badgeLinhas) badgeLinhas.className = 'px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-mono font-black border border-emerald-300 dark:border-emerald-800';
             } else if (totalLinhas >= 7) {
                 if (alerta) alerta.classList.add('hidden');
                 if (badgeLinhas) badgeLinhas.className = 'px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-mono font-black border border-emerald-300 dark:border-emerald-800';

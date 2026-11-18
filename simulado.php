@@ -807,6 +807,21 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
 
+                    <!-- GABARITO COMENTADO QUESTÃO POR QUESTÃO -->
+                    <div id="simuladoDetailedReviewWrapper" class="hidden bg-slate-50 rounded-2xl border border-slate-200 p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <h3 class="font-outfit font-extrabold text-sm text-slate-800 mb-0 flex items-center gap-2">
+                                <i class="bi bi-journal-check text-indigo-600"></i> Gabarito Comentado Questão por Questão
+                            </h3>
+                            <div class="flex items-center gap-1.5 text-xs font-bold">
+                                <button type="button" onclick="filterSimuladoReview('all')" id="btnRevAll" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white">Todas</button>
+                                <button type="button" onclick="filterSimuladoReview('wrong')" id="btnRevWrong" class="px-2.5 py-1 rounded-lg bg-white text-rose-600 border border-slate-200">Só Erros</button>
+                                <button type="button" onclick="filterSimuladoReview('correct')" id="btnRevCorrect" class="px-2.5 py-1 rounded-lg bg-white text-emerald-600 border border-slate-200">Só Acertos</button>
+                            </div>
+                        </div>
+                        <div id="simuladoDetailedReviewList" class="space-y-3 max-h-[520px] overflow-y-auto pr-1"></div>
+                    </div>
+
                     <!-- Botões de Ação -->
                     <div class="flex flex-col sm:flex-row gap-3 justify-end pt-3 border-t border-slate-100">
                         <a href="simulado.php" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-6 py-2.5 rounded-xl text-xs transition text-center">
@@ -2022,6 +2037,12 @@ require_once __DIR__ . '/includes/header.php';
             let rawText = q.question_text || '';
             const imgRegex = /!\[(.*?)\]\((https?:\/\/[^\s\)]+)\)/gi;
             let images = [];
+            if (q.image_url && !String(q.image_url).includes('broken-image.svg')) {
+                images.push({
+                    alt: (q.image_caption || '').trim() || 'Figura da questão',
+                    url: String(q.image_url).trim()
+                });
+            }
             let textWithoutImages = rawText.replace(imgRegex, (match, alt, url) => {
                 if (!url.includes('broken-image.svg')) {
                     images.push({ alt: alt || 'Figura da questão', url: url });
@@ -2036,7 +2057,7 @@ require_once __DIR__ . '/includes/header.php';
 
             const textDiv = document.createElement('div');
             textDiv.className = 'whitespace-pre-line text-slate-800 dark:text-slate-100 font-medium text-base sm:text-lg leading-relaxed';
-            textDiv.textContent = textWithoutImages;
+            textDiv.innerHTML = formatSimuladoMathText(textWithoutImages);
             qTextEl.appendChild(textDiv);
 
             if (images.length > 0) {
@@ -2044,11 +2065,21 @@ require_once __DIR__ . '/includes/header.php';
                 imgContainer.className = 'my-4 space-y-3';
                 images.forEach(img => {
                     const imgBox = document.createElement('div');
-                    imgBox.className = 'text-center p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs max-w-xl mx-auto';
+                    imgBox.className = 'text-center p-3 rounded-2xl border border-slate-200 shadow-xs max-w-xl mx-auto';
+                    imgBox.style.backgroundColor = '#ffffff';
+                    const safeUrl = img.url.replace(/"/g, '&quot;');
+                    const safeAlt = (img.alt || 'Figura da questão').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                     imgBox.innerHTML = `
-                        <img src="${img.url}" alt="${img.alt}" class="max-h-80 sm:max-h-96 mx-auto rounded-xl object-contain" loading="lazy" onerror="this.parentElement.style.display='none'">
-                        ${img.alt && img.alt !== 'Figura da questão' ? `<span class="block text-[11px] text-slate-400 mt-1 font-mono">${img.alt}</span>` : ''}
+                        <img src="${safeUrl}" alt="${safeAlt}" class="max-h-80 sm:max-h-96 mx-auto rounded-xl object-contain cursor-zoom-in" loading="lazy" onerror="this.parentElement.style.display='none'">
+                        <div class="flex items-center justify-between gap-2 mt-2 px-1">
+                            <span class="text-[11px] text-slate-500 text-left">${safeAlt}</span>
+                            <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200"><i class="bi bi-zoom-in mr-1"></i>Ampliar</span>
+                        </div>
                     `;
+                    const renderedSimImg = imgBox.querySelector('img');
+                    if (renderedSimImg) {
+                        renderedSimImg.addEventListener('click', () => openSimuladoImageLightbox(renderedSimImg.src, img.alt));
+                    }
                     imgContainer.appendChild(imgBox);
                 });
                 qTextEl.appendChild(imgContainer);
@@ -2084,8 +2115,17 @@ require_once __DIR__ . '/includes/header.php';
                     extraClass = 'selected';
                 }
 
-                optDiv.className = `simulado-option-card ${extraClass}`;
-                optDiv.onclick = () => selectOption(q.id, opt.key);
+                window.simuladoEliminatedOptions = window.simuladoEliminatedOptions || {};
+                const qElimSet = window.simuladoEliminatedOptions[q.id] || {};
+                const isEliminated = Boolean(qElimSet[opt.key]);
+
+                optDiv.className = `simulado-option-card ${extraClass} ${isEliminated ? 'opacity-45 border-dashed' : ''}`;
+                optDiv.onclick = () => {
+                    if (window.simuladoEliminatedOptions[q.id]) {
+                        delete window.simuladoEliminatedOptions[q.id][opt.key];
+                    }
+                    selectOption(q.id, opt.key);
+                };
 
                 let optContent = opt.text;
                 let optImgHtml = '';
@@ -2110,14 +2150,28 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="simulado-option-badge">
                         ${opt.key.toUpperCase()}
                     </div>
-                    <div class="simulado-option-text flex-1">
-                        <div>${optContent || ''}</div>
+                    <div class="simulado-option-text flex-1 ${isEliminated ? 'line-through text-slate-400' : ''}">
+                        <div>${formatSimuladoMathText(optContent || '')}</div>
                         ${optImgHtml}
                     </div>
+                    <button type="button" class="btn-sim-elim w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-300 text-slate-400 flex items-center justify-center text-xs transition shrink-0 mr-1" title="Riscar/descartar alternativa (ou clique com botão direito)">
+                        <i class="bi bi-scissors"></i>
+                    </button>
                     <div class="simulado-option-indicator">
                         ${iconHtml}
                     </div>
                 `;
+                const toggleSimElim = (ev) => {
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    if (selectedExecutionMode === 'practice' && fb) return;
+                    window.simuladoEliminatedOptions[q.id] = window.simuladoEliminatedOptions[q.id] || {};
+                    window.simuladoEliminatedOptions[q.id][opt.key] = !window.simuladoEliminatedOptions[q.id][opt.key];
+                    renderQuestion(currentIndex);
+                };
+                const elimBtnEl = optDiv.querySelector('.btn-sim-elim');
+                if (elimBtnEl) elimBtnEl.addEventListener('click', toggleSimElim);
+                optDiv.addEventListener('contextmenu', toggleSimElim);
                 optionsContainer.appendChild(optDiv);
             });
 
@@ -2406,6 +2460,96 @@ require_once __DIR__ . '/includes/header.php';
                     diffContainer.appendChild(div);
                 });
             }
+
+            // Renderizar Gabarito Comentado Questão por Questão
+            window.lastSimuladoReviewItems = res.review_items || [];
+            renderSimuladoDetailedReview('all');
+        }
+
+        function formatSimuladoMathText(raw) {
+            if (!raw) return '';
+            let safe = String(raw)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            safe = safe.replace(/R\$/g, '@@BRL@@');
+            safe = safe.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+                let c = expr.trim()
+                    .replace(/\\rightarrow|\\to/g, '→')
+                    .replace(/\\rightleftharpoons/g, '⇌')
+                    .replace(/\\times|\\cdot/g, '·')
+                    .replace(/\\Delta/g, 'Δ')
+                    .replace(/\\pi/g, 'π')
+                    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+                    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
+                    .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>')
+                    .replace(/\^([A-Za-z0-9+\-]+)/g, '<sup>$1</sup>')
+                    .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>')
+                    .replace(/_([A-Za-z0-9+\-]+)/g, '<sub>$1</sub>');
+                return `<span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-[0.92em]">${c}</span>`;
+            });
+            return safe.replace(/@@BRL@@/g, 'R$');
+        }
+
+        function filterSimuladoReview(mode) {
+            ['all', 'wrong', 'correct'].forEach(m => {
+                const btn = document.getElementById(m === 'all' ? 'btnRevAll' : (m === 'wrong' ? 'btnRevWrong' : 'btnRevCorrect'));
+                if (!btn) return;
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1 rounded-lg bg-indigo-600 text-white';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-100';
+                }
+            });
+            renderSimuladoDetailedReview(mode);
+        }
+
+        function renderSimuladoDetailedReview(filterMode = 'all') {
+            const wrapper = document.getElementById('simuladoDetailedReviewWrapper');
+            const listEl = document.getElementById('simuladoDetailedReviewList');
+            const items = window.lastSimuladoReviewItems || [];
+            if (!wrapper || !listEl) return;
+
+            if (items.length === 0) {
+                wrapper.classList.add('hidden');
+                return;
+            }
+            wrapper.classList.remove('hidden');
+            listEl.innerHTML = '';
+
+            const filtered = items.filter(it => {
+                if (filterMode === 'wrong') return !it.is_correct;
+                if (filterMode === 'correct') return it.is_correct;
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="p-4 text-center text-xs font-bold text-slate-400">Nenhuma questão encontrada neste filtro.</div>`;
+                return;
+            }
+
+            filtered.forEach((it, idx) => {
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-2xl border-2 bg-white space-y-2 ${it.is_correct ? 'border-emerald-200' : 'border-rose-200'}`;
+                const cleanPrompt = (it.question_text || '').replace(/!\[.*?\]\(.*?\)/g, '').trim();
+                const shortPrompt = cleanPrompt.length > 260 ? cleanPrompt.substring(0, 260) + '...' : cleanPrompt;
+                card.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold font-outfit text-slate-700">Questão #${idx + 1} • ${it.subject}</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${it.is_correct ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                            <i class="bi ${it.is_correct ? 'bi-check-circle-fill' : 'bi-x-circle-fill'}"></i>
+                            ${it.is_correct ? `Acertou (${it.chosen_option.toUpperCase()})` : `Marcou ${it.chosen_option.toUpperCase()} • Gabarito: ${it.correct_option.toUpperCase()}`}
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed mb-1">${formatSimuladoMathText(shortPrompt)}</p>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+                        <div><strong class="text-emerald-700">Alternativa Correta (${it.correct_option.toUpperCase()}):</strong> ${formatSimuladoMathText(it.correct_text || '')}</div>
+                        ${it.explanation_text ? `<div class="text-slate-500 pt-1 border-t border-slate-200"><strong>Resolução:</strong> ${formatSimuladoMathText(it.explanation_text)}</div>` : ''}
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
         }
 
         // ============================================================
@@ -2479,5 +2623,41 @@ require_once __DIR__ . '/includes/header.php';
 
             checkAndRestoreSimulado();
         });
+
+        function openSimuladoImageLightbox(src, caption) {
+            const box = document.getElementById('simuladoImageLightbox');
+            const img = document.getElementById('simuladoImageLightboxImg');
+            const cap = document.getElementById('simuladoImageLightboxCaption');
+            if (!box || !img) return;
+            img.src = src;
+            if (cap) {
+                if (caption && caption !== 'Figura da questão') {
+                    cap.textContent = caption;
+                    cap.classList.remove('hidden');
+                } else {
+                    cap.textContent = '';
+                    cap.classList.add('hidden');
+                }
+            }
+            box.classList.remove('hidden');
+            box.classList.add('flex');
+        }
+        function closeSimuladoImageLightbox() {
+            const box = document.getElementById('simuladoImageLightbox');
+            if (!box) return;
+            box.classList.add('hidden');
+            box.classList.remove('flex');
+        }
     </script>
+
+    <!-- LIGHTBOX DE ZOOM PARA IMAGEM DO SIMULADO -->
+    <div id="simuladoImageLightbox" class="fixed inset-0 z-[2000] hidden items-center justify-center p-4 bg-slate-900/85 backdrop-blur-sm" onclick="closeSimuladoImageLightbox()">
+        <div class="relative bg-white rounded-3xl p-4 sm:p-5 shadow-2xl text-center max-w-[92vw] max-h-[90vh]" onclick="event.stopPropagation()">
+            <button type="button" onclick="closeSimuladoImageLightbox()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center border border-slate-200" aria-label="Fechar zoom">
+                <i class="bi bi-x-lg text-sm"></i>
+            </button>
+            <img id="simuladoImageLightboxImg" src="" alt="Imagem ampliada da questão" class="max-h-[78vh] max-w-full mx-auto rounded-xl object-contain">
+            <p id="simuladoImageLightboxCaption" class="text-xs text-slate-500 mt-2 hidden"></p>
+        </div>
+    </div>
     <?php require_once __DIR__ . '/includes/footer.php'; ?>

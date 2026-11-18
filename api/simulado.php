@@ -120,7 +120,8 @@ try {
         $placeholders = implode(',', array_fill(0, count($questionIds), '?'));
 
         $stmt = $pdo->prepare("
-            SELECT q.id, q.correct_option, q.difficulty, s.name as subject_name
+            SELECT q.id, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+                   q.correct_option, q.explanation_text, q.difficulty, s.name as subject_name
             FROM questions q
             LEFT JOIN lessons l ON q.lesson_id = l.id
             LEFT JOIN units u ON l.unit_id = u.id
@@ -142,13 +143,16 @@ try {
             VALUES (?, ?, ?, ?, NOW())
         ");
 
+        $reviewItems = [];
+
         foreach ($answers as $qId => $chosen) {
             $qId = (int)$qId;
             $chosen = strtolower(trim($chosen));
             $qInfo = $questionsMap[$qId] ?? null;
 
             if ($qInfo) {
-                $isCorrect = ($chosen === strtolower(trim($qInfo['correct_option']))) ? 1 : 0;
+                $correctOpt = strtolower(trim($qInfo['correct_option']));
+                $isCorrect = ($chosen === $correctOpt) ? 1 : 0;
                 $subjectName = $qInfo['subject_name'] ?: 'Geral';
                 $diff = $qInfo['difficulty'] ?: 'médio';
 
@@ -173,6 +177,19 @@ try {
                 }
 
                 $stmtAnswer->execute([$userId, $qId, $chosen, $isCorrect]);
+
+                $reviewItems[] = [
+                    'id'               => $qId,
+                    'subject'          => $subjectName,
+                    'difficulty'       => $diff,
+                    'question_text'    => $qInfo['question_text'],
+                    'chosen_option'    => $chosen,
+                    'correct_option'   => $correctOpt,
+                    'is_correct'       => (bool)$isCorrect,
+                    'chosen_text'      => $qInfo['option_' . $chosen] ?? '',
+                    'correct_text'     => $qInfo['option_' . $correctOpt] ?? '',
+                    'explanation_text' => $qInfo['explanation_text'] ?? ''
+                ];
             }
         }
 
@@ -245,7 +262,8 @@ try {
             'xp_gained' => $xpGained,
             'time_spent' => $timeSpent,
             'by_subject' => $bySubject,
-            'by_difficulty' => $byDiffClean
+            'by_difficulty' => $byDiffClean,
+            'review_items' => $reviewItems
         ]);
         exit;
     }
@@ -270,6 +288,8 @@ try {
         SELECT 
             q.id,
             q.question_text,
+            q.image_url,
+            q.image_caption,
             q.option_a,
             q.option_b,
             q.option_c,

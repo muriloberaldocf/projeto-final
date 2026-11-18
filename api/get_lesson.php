@@ -39,6 +39,73 @@ $bossVariant = floor($totalAnswered / 50);
 
 $isBossMode = ($requestedMode === 'boss' || $currentLessonStage === 4);
 $isSkipAhead = ($requestedMode === 'skip_ahead');
+$isErrorsMode = ($requestedMode === 'errors');
+
+// MODO CADERNO DE ERROS (REVISÃO INTELIGENTE DAS QUESTÕES QUE O ALUNO ERROU)
+if ($isErrorsMode) {
+    $stmtErr = $pdo->prepare("
+        SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption,
+               q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+               q.correct_option, q.explanation_text, q.difficulty, q.is_boss,
+               COALESCE(l.title, 'Revisão') AS topic_title
+        FROM questions q
+        JOIN (
+            SELECT question_id, MAX(answered_at) AS last_err_at
+            FROM user_answers
+            WHERE user_id = ? AND is_correct = 0
+            GROUP BY question_id
+            ORDER BY last_err_at DESC
+            LIMIT 10
+        ) err ON err.question_id = q.id
+        LEFT JOIN lessons l ON q.lesson_id = l.id
+    ");
+    $stmtErr->execute([$userId]);
+    $questions = $stmtErr->fetchAll(PDO::FETCH_ASSOC);
+
+    if (empty($questions)) {
+        $stmtFallback = $pdo->query("
+            SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption,
+                   q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+                   q.correct_option, q.explanation_text, q.difficulty, q.is_boss,
+                   COALESCE(l.title, 'Desafio') AS topic_title
+            FROM questions q
+            LEFT JOIN lessons l ON q.lesson_id = l.id
+            WHERE q.difficulty = 'difícil'
+            ORDER BY RAND()
+            LIMIT 5
+        ");
+        $questions = $stmtFallback->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    foreach ($questions as &$q) {
+        $q['is_boss'] = false;
+        $q['hide_resolution'] = false;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'is_skip_ahead' => true,
+        'is_errors_review' => true,
+        'is_boss_mode' => false,
+        'boss_variant' => 1,
+        'current_stage' => 1,
+        'max_unlocked_stage' => 4,
+        'total_stages' => 1,
+        'total_answered' => $totalAnswered,
+        'lesson_title' => 'Caderno de Erros — Revisão Inteligente',
+        'intro_text' => 'Refaça as questões que você errou anteriormente com resolução comentada para transformar seus pontos fracos em acertos no vestibular!',
+        'video_url' => null,
+        'video_title' => null,
+        'xp_reward' => 60,
+        'unit_title' => 'Caderno de Erros',
+        'subject_name' => 'Revisão Geral',
+        'subject_slug' => 'matematica',
+        'subject_color' => '#e11d48',
+        'total_questions' => count($questions),
+        'questions' => $questions
+    ]);
+    exit;
+}
 
 // MODO SIMULADO DE AVANÇO CUMULATIVO (JUMP AHEAD)
 if ($isSkipAhead) {
@@ -78,7 +145,7 @@ if ($isSkipAhead) {
         
         // Pega até 10 questões distribuídas entre esses tópicos acumulados
         $sqlSkip = "
-            SELECT q.id, q.exam_source, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, 
+            SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, 
                    q.correct_option, q.explanation_text, q.difficulty, q.is_boss, l.title AS topic_title
             FROM questions q
             JOIN lessons l ON q.lesson_id = l.id
@@ -94,7 +161,7 @@ if ($isSkipAhead) {
     // Se por acaso tiver poucas questões cadastradas no acumulado, busca fallback
     if (count($questions) < 5) {
         $stmtQ = $pdo->prepare("
-            SELECT q.id, q.exam_source, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, 
+            SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, 
                    q.correct_option, q.explanation_text, q.difficulty, q.is_boss, l.title AS topic_title
             FROM questions q
             JOIN lessons l ON q.lesson_id = l.id
@@ -158,7 +225,7 @@ if ($isSkipAhead) {
 
 // 2. Query que EXCLUI questões que o usuário JÁ ACERTOU nos últimos 5 dias
 $sqlExcludeCorrect = "
-    SELECT q.id, q.exam_source, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, q.correct_option, q.explanation_text, q.difficulty, q.is_boss 
+    SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, q.correct_option, q.explanation_text, q.difficulty, q.is_boss 
     FROM questions q 
     WHERE q.lesson_id = ? 
       AND q.id NOT IN (
@@ -195,7 +262,7 @@ if ($currentLessonStage === 1) {
 
 // Fallback universal: se o filtro não retornou pelo menos 4 questões, preenche com aleatórias do tópico
 if (count($questions) < 4) {
-    $stmtQ = $pdo->prepare("SELECT id, exam_source, question_text, option_a, option_b, option_c, option_d, option_e, correct_option, explanation_text, difficulty, is_boss 
+    $stmtQ = $pdo->prepare("SELECT id, exam_source, question_text, image_url, image_caption, option_a, option_b, option_c, option_d, option_e, correct_option, explanation_text, difficulty, is_boss 
                             FROM questions 
                             WHERE lesson_id = ? 
                             ORDER BY RAND() 

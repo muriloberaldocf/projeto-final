@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS `questions` (
     `lesson_id` INT NOT NULL,
     `exam_source` VARCHAR(100) NOT NULL,
     `question_text` TEXT NOT NULL,
+    `image_url` VARCHAR(255) NULL DEFAULT NULL,
+    `image_caption` VARCHAR(255) NULL DEFAULT NULL,
     `option_a` TEXT NOT NULL,
     `option_b` TEXT NOT NULL,
     `option_c` TEXT NOT NULL,

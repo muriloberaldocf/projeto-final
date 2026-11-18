@@ -339,13 +339,34 @@ try {
     }
 
     $diagnostico['ponto_atencao'] = null;
-    if ($worstSubject && $worstSubject['rate'] < 70) {
+    if ($worstSubject) {
+        // Encontrar a lição onde o aluno mais errou nessa matéria (ou a primeira lição da matéria)
+        $stmtWeakLesson = $pdo->prepare("
+            SELECT l.id, l.title, s.slug
+            FROM lessons l
+            JOIN units u ON l.unit_id = u.id
+            JOIN subjects s ON u.subject_id = s.id
+            LEFT JOIN questions q ON q.lesson_id = l.id
+            LEFT JOIN user_answers ua ON ua.question_id = q.id AND ua.user_id = ?
+            WHERE s.name = ?
+            GROUP BY l.id, l.title, s.slug
+            ORDER BY SUM(CASE WHEN ua.is_correct = 0 THEN 1 ELSE 0 END) DESC, u.order_index ASC, l.order_index ASC
+            LIMIT 1
+        ");
+        $stmtWeakLesson->execute([$userId, $worstSubject['name']]);
+        $weakLesson = $stmtWeakLesson->fetch(PDO::FETCH_ASSOC);
+
+        $directLink = $weakLesson ? ('lesson.php?id=' . (int)$weakLesson['id']) : 'dashboard.php';
+        $actionLabel = $weakLesson
+            ? ("Praticar agora a lição \"{$weakLesson['title']}\" ({$worstSubject['name']}).")
+            : 'Revisar lições desta disciplina na Trilha de Estudos.';
+
         $diagnostico['ponto_atencao'] = [
             'tipo' => 'materia',
-            'nome' => $worstSubject['name'],
+            'nome' => $worstSubject['name'] . ($weakLesson ? ' • ' . $weakLesson['title'] : ''),
             'taxa' => $worstSubject['rate'],
-            'acao' => 'Revisar lições desta disciplina na Trilha de Estudos.',
-            'link' => 'dashboard.php'
+            'acao' => $actionLabel,
+            'link' => $directLink
         ];
     } elseif ($piorCompetencia && $piorCompetencia['nota'] < 160) {
         $diagnostico['ponto_atencao'] = [
@@ -354,6 +375,14 @@ try {
             'taxa' => $piorCompetencia['nota'] . '/200 pts',
             'acao' => 'Escrever uma nova redação focando em aprimorar este critério.',
             'link' => 'redacao.php'
+        ];
+    } else {
+        $diagnostico['ponto_atencao'] = [
+            'tipo' => 'revisao',
+            'nome' => 'Caderno de Erros & Trilha',
+            'taxa' => $accuracyPercent,
+            'acao' => 'Revisar questões pendentes no Caderno de Erros para manter o ritmo.',
+            'link' => 'lesson.php?id=1&mode=errors'
         ];
     }
 

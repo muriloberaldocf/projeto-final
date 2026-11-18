@@ -6,6 +6,10 @@ $lessonId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 $stage = filter_input(INPUT_GET, 'stage', FILTER_VALIDATE_INT) ?: 1;
 $mode = $_GET['mode'] ?? '';
 
+if ($mode === 'errors' && !$lessonId) {
+    $lessonId = 1;
+}
+
 if (!$lessonId) {
     header("Location: dashboard.php");
     exit;
@@ -174,6 +178,7 @@ $subjectName = $lessonInfo['subject_name'] ?? 'Matemática';
             <h5 class="question-title-text" id="questionText">
                 Carregando enunciado da questão...
             </h5>
+            <div id="questionImageContainer" class="mt-3 d-none"></div>
         </div>
 
         <!-- LISTA DAS 5 ALTERNATIVAS (A, B, C, D, E) -->
@@ -244,12 +249,47 @@ $subjectName = $lessonInfo['subject_name'] ?? 'Matemática';
         </div>
     </div>
 
+    <!-- LIGHTBOX DE ZOOM PARA IMAGEM DA QUESTÃO -->
+    <div id="questionImageLightbox" class="position-fixed top-0 start-0 w-100 h-100 d-none align-items-center justify-content-center p-3" style="z-index: 2000; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px);" onclick="closeQuestionImageLightbox()">
+        <div class="position-relative bg-white rounded-4 p-3 p-md-4 shadow-lg text-center" style="max-width: 92vw; max-height: 90vh;" onclick="event.stopPropagation()">
+            <button type="button" onclick="closeQuestionImageLightbox()" class="btn btn-sm btn-light position-absolute top-0 end-0 m-2 rounded-circle border shadow-sm" aria-label="Fechar zoom">
+                <i class="bi bi-x-lg"></i>
+            </button>
+            <img id="questionImageLightboxImg" src="" alt="Imagem ampliada da questão" class="img-fluid rounded-3" style="max-height: 78vh; object-fit: contain;">
+            <p id="questionImageLightboxCaption" class="small text-secondary mt-2 mb-0 d-none"></p>
+        </div>
+    </div>
+
     <!-- Bootstrap 5.3 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/sound_effects.js"></script>
     <script src="assets/js/theory_parser.js?v=<?= time() ?>"></script>
     <script src="assets/js/lesson_engine.js?v=<?= time() ?>"></script>
     <script>
+        function openQuestionImageLightbox(src, caption) {
+            const box = document.getElementById('questionImageLightbox');
+            const img = document.getElementById('questionImageLightboxImg');
+            const cap = document.getElementById('questionImageLightboxCaption');
+            if (!box || !img) return;
+            img.src = src;
+            if (cap) {
+                if (caption && caption.trim()) {
+                    cap.textContent = caption;
+                    cap.classList.remove('d-none');
+                } else {
+                    cap.textContent = '';
+                    cap.classList.add('d-none');
+                }
+            }
+            box.classList.remove('d-none');
+            box.classList.add('d-flex');
+        }
+        function closeQuestionImageLightbox() {
+            const box = document.getElementById('questionImageLightbox');
+            if (!box) return;
+            box.classList.add('d-none');
+            box.classList.remove('d-flex');
+        }
         function toggleTheme() {
             const html = document.documentElement;
             const isDark = html.classList.toggle('dark');

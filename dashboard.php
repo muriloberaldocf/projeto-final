@@ -39,10 +39,20 @@ $dailyGoalPercent = min(100, round(($dailyXpEarned / $dailyGoalTarget) * 100));
 $isGoalCompleted = ($dailyXpEarned >= $dailyGoalTarget);
 $isLessonCompleted = ($dailyLessonsCompleted >= 1);
 
+// Contabilizar questões no Caderno de Erros do vestibulando
+$userErrorsCount = 0;
+if ($userId) {
+    try {
+        $stmtErrCount = $pdo->prepare("SELECT COUNT(DISTINCT question_id) FROM user_answers WHERE user_id = ? AND is_correct = 0");
+        $stmtErrCount->execute([$userId]);
+        $userErrorsCount = (int)$stmtErrCount->fetchColumn();
+    } catch (Exception $e) {}
+}
+
 $pageTitle = 'Trilha de Aprendizado — HipoGabarito';
 require_once __DIR__ . '/includes/header.php';
 ?>
-    <link rel="stylesheet" href="assets/css/dashboard.css">
+    <link rel="stylesheet" href="assets/css/dashboard.css?v=<?= time() ?>">
     <link rel="stylesheet" href="assets/css/lesson.css?v=<?= time() ?>">
     <style>
         /* SCROLLBAR MODERNO */
@@ -201,6 +211,30 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
                 </div>
+
+                <!-- CADERNO DE ERROS (REVISÃO INTELIGENTE DO VESTIBULANDO) -->
+                <div class="bg-white rounded-3xl border-2 border-rose-200 p-3.5 shadow-[0_3px_0_0_#fecdd3]">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <h4 class="font-outfit font-extrabold text-slate-900 text-sm mb-0">Caderno de Erros</h4>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+                                <?= $userErrorsCount ?> <?= $userErrorsCount === 1 ? 'questão' : 'questões' ?>
+                            </span>
+                        </div>
+                        <div class="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200">
+                            <i class="bi bi-journal-x text-xs"></i>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mb-2.5 font-medium leading-snug">
+                        <?= $userErrorsCount > 0
+                            ? 'Revise as questões que você errou na trilha e nos simulados para blindar sua aprovação!'
+                            : 'Nenhum erro pendente ainda! Continue praticando ou faça uma revisão avançada.' ?>
+                    </p>
+                    <a href="lesson.php?id=1&mode=errors" class="w-full py-2 px-3 rounded-2xl font-outfit font-extrabold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-[0_3px_0_0_#9f1239] active:translate-y-0.5 transition-all flex items-center justify-center gap-1.5 no-underline">
+                        <i class="bi bi-arrow-repeat"></i>
+                        <span><?= $userErrorsCount > 0 ? 'REVISAR MEUS ERROS (+60 XP)' : 'TREINO AVANÇADO DE REVISÃO' ?></span>
+                    </a>
+                </div>
             </aside>
         </div>
     </main>
@@ -340,18 +374,120 @@ require_once __DIR__ . '/includes/header.php';
             STAR_GRAY: `<svg class="w-5 h-5 text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>`
         };
 
-        const PATH_OFFSETS_TAILWIND = [
-            'ml-0',
-            'ml-10 sm:ml-16',
-            'ml-20 sm:ml-28',
-            'ml-10 sm:ml-16',
-            'ml-0',
-            '-ml-10 sm:-ml-16',
-            '-ml-20 sm:-ml-28',
-            '-ml-10 sm:-ml-16'
-        ];
+        let trailResizeObserver = null;
 
-        const PATH_OFFSETS_NUMERIC = [0, 50, 95, 50, 0, -50, -95, -50];
+        function buildSCurveSegment(x1, y1, x2, y2) {
+            const dy = y2 - y1;
+            const tension = dy * 0.52;
+            const cy1 = (y1 + tension).toFixed(1);
+            const cy2 = (y2 - tension).toFixed(1);
+            return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${cy1}, ${x2.toFixed(1)} ${cy2}, ${x2.toFixed(1)} ${y2.toFixed(1)} `;
+        }
+
+        function renderUnitSvgTrail(pathContainer, lessons, unitIdx) {
+            const width = pathContainer.clientWidth;
+            const height = pathContainer.clientHeight;
+            if (!width || !height || lessons.length < 2) return;
+
+            const containerRect = pathContainer.getBoundingClientRect();
+            const buttons = pathContainer.querySelectorAll('.trail-node-btn');
+            if (buttons.length < 2) return;
+
+            const points = Array.from(buttons).map(btn => {
+                const rect = btn.getBoundingClientRect();
+                return {
+                    x: rect.left - containerRect.left + rect.width / 2,
+                    y: rect.top - containerRect.top + rect.height / 2
+                };
+            });
+
+            let completedD = '';
+            let activeD = '';
+            let lockedD = '';
+
+            for (let i = 0; i < points.length - 1; i++) {
+                const p1 = points[i];
+                const p2 = points[i + 1];
+                const segD = buildSCurveSegment(p1.x, p1.y, p2.x, p2.y);
+
+                const curCompleted = Boolean(lessons[i].is_completed);
+                const nextCompleted = Boolean(lessons[i + 1].is_completed);
+                const isNextActive = Boolean(lessons[i + 1].is_active_node);
+
+                if (curCompleted && (nextCompleted || isNextActive)) {
+                    if (isNextActive && !nextCompleted) {
+                        activeD += segD;
+                    } else {
+                        completedD += segD;
+                    }
+                } else {
+                    lockedD += segD;
+                }
+            }
+
+            let svgEl = pathContainer.querySelector('svg.trail-svg-layer');
+            if (!svgEl) {
+                svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svgEl.setAttribute('class', 'trail-svg-layer');
+                pathContainer.insertBefore(svgEl, pathContainer.firstChild);
+            }
+
+            const gradCompletedId = `trailGradCompleted-${unitIdx}`;
+            const gradActiveId = `trailGradActive-${unitIdx}`;
+            const filter3dId = `trail3dShadow-${unitIdx}`;
+            const filterGlowId = `trailActiveGlow-${unitIdx}`;
+
+            svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
+            svgEl.innerHTML = `
+                <defs>
+                    <linearGradient id="${gradCompletedId}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#059669" />
+                        <stop offset="50%" stop-color="#10b981" />
+                        <stop offset="100%" stop-color="#34d399" />
+                    </linearGradient>
+                    <linearGradient id="${gradActiveId}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#10b981" />
+                        <stop offset="55%" stop-color="#6842C2" />
+                        <stop offset="100%" stop-color="#818cf8" />
+                    </linearGradient>
+                    <filter id="${filter3dId}" x="-15%" y="-10%" width="130%" height="125%">
+                        <feDropShadow dx="0" dy="4" stdDeviation="0" flood-color="var(--trail-shadow-color)" flood-opacity="1" />
+                    </filter>
+                    <filter id="${filterGlowId}" x="-20%" y="-15%" width="140%" height="130%">
+                        <feGaussianBlur stdDeviation="3.5" result="blur" />
+                        <feMerge>
+                            <feMergeNode in="blur" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                </defs>
+
+                ${lockedD ? `
+                    <g filter="url(#${filter3dId})">
+                        <path d="${lockedD}" class="trail-path-casing" />
+                        <path d="${lockedD}" class="trail-path-locked-base" />
+                        <path d="${lockedD}" class="trail-path-locked-dash" />
+                    </g>
+                ` : ''}
+
+                ${completedD ? `
+                    <g filter="url(#${filter3dId})">
+                        <path d="${completedD}" class="trail-path-casing trail-path-casing-completed" />
+                        <path d="${completedD}" class="trail-path-completed" stroke="url(#${gradCompletedId})" />
+                        <path d="${completedD}" class="trail-path-highlight" />
+                    </g>
+                ` : ''}
+
+                ${activeD ? `
+                    <g filter="url(#${filterGlowId})">
+                        <path d="${activeD}" class="trail-path-casing trail-path-casing-active" />
+                        <path d="${activeD}" class="trail-path-active-base" stroke="url(#${gradActiveId})" />
+                        <path d="${activeD}" class="trail-path-active-flow" />
+                        <path d="${activeD}" class="trail-path-highlight" />
+                    </g>
+                ` : ''}
+            `;
+        }
 
         function loadRoadmap(subjectSlug) {
             currentSubject = subjectSlug;
@@ -385,9 +521,23 @@ require_once __DIR__ . '/includes/header.php';
                         selector.appendChild(tab);
                     });
 
-                    // RENDERIZAR TRILHA COM SVG OVERLAY ÚNICO E REAIS NÚMEROS DE COORDENADAS
+                    // RENDERIZAR TRILHA COM SVG MULTI-CAMADAS E COORDENADAS REAIS DO DOM
                     const treeContainer = document.getElementById('roadmapMapTree');
                     treeContainer.innerHTML = '';
+
+                    if (trailResizeObserver) {
+                        trailResizeObserver.disconnect();
+                    }
+                    const unitRenderTasks = [];
+                    if (typeof ResizeObserver !== 'undefined') {
+                        let resizeRaf = null;
+                        trailResizeObserver = new ResizeObserver(() => {
+                            if (resizeRaf) cancelAnimationFrame(resizeRaf);
+                            resizeRaf = requestAnimationFrame(() => {
+                                unitRenderTasks.forEach(task => renderUnitSvgTrail(task.container, task.lessons, task.unitIdx));
+                            });
+                        });
+                    }
 
                     let globalStageCounter = 1;
                     let foundActiveNode = false;
@@ -411,68 +561,23 @@ require_once __DIR__ . '/includes/header.php';
 
                         // CONTAINER DO CAMINHO DE FASES
                         const pathContainer = document.createElement('div');
-                        pathContainer.className = 'flex flex-col items-center py-2 relative';
-
-                        const isMobile = window.innerWidth < 640;
-                        const factor = isMobile ? 0.45 : 1;
-                        const nodeSpacing = 72;
-                        const nodeRadius = 30;
-                        const totalHeight = unit.lessons.length * nodeSpacing;
-                        const viewBoxWidth = 600;
-                        const centerX = viewBoxWidth / 2;
-
-                        // RENDERIZAR PATHS BEZIER VÁLIDOS EM SVG NATIVO
-                        let greenPathD = '';
-                        let grayPathD = '';
-
-                        unit.lessons.forEach((lesson, lessonIdx) => {
-                            if (lessonIdx < unit.lessons.length - 1) {
-                                const isCompleted = lesson.is_completed;
-
-                                const x1 = Math.round(centerX + (PATH_OFFSETS_NUMERIC[lessonIdx % PATH_OFFSETS_NUMERIC.length] * factor));
-                                const y1 = nodeRadius + lessonIdx * nodeSpacing;
-
-                                const nextIdx = lessonIdx + 1;
-                                const x2 = Math.round(centerX + (PATH_OFFSETS_NUMERIC[nextIdx % PATH_OFFSETS_NUMERIC.length] * factor));
-                                const y2 = nodeRadius + nextIdx * nodeSpacing;
-
-                                const cy1 = Math.round(y1 + (y2 - y1) / 2);
-                                const cy2 = Math.round(y1 + (y2 - y1) / 2);
-
-                                const segmentD = `M ${x1} ${y1} C ${x1} ${cy1}, ${x2} ${cy2}, ${x2} ${y2} `;
-
-                                if (isCompleted) {
-                                    greenPathD += segmentD;
-                                } else {
-                                    grayPathD += segmentD;
-                                }
-                            }
-                        });
-
-                        // CAMADA SVG DE FUNDO COM VIEWBOX VÁLIDO E RESOLUÇÃO RETIFICADA
-                        const svgOverlay = document.createElement('div');
-                        svgOverlay.className = 'absolute inset-0 w-full h-full pointer-events-none z-0';
-                        svgOverlay.innerHTML = `
-                            <svg class="w-full h-full" viewBox="0 0 ${viewBoxWidth} ${totalHeight}" preserveAspectRatio="none">
-                                ${greenPathD ? `<path d="${greenPathD}" fill="none" stroke="#10b981" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-                                ${grayPathD ? `<path d="${grayPathD}" fill="none" stroke="#cbd5e1" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14 10" />` : ''}
-                            </svg>
-                        `;
-                        pathContainer.appendChild(svgOverlay);
+                        pathContainer.className = 'trail-path-container';
 
                         // BOTÕES DE FASE
                         unit.lessons.forEach((lesson, lessonIdx) => {
                             const isCompleted = lesson.is_completed;
                             const isBoss = (lessonIdx === unit.lessons.length - 1);
                             const isChest = (!isBoss && (lessonIdx + 1) % 3 === 0);
-                            const offsetClass = PATH_OFFSETS_TAILWIND[lessonIdx % PATH_OFFSETS_TAILWIND.length];
+                            const offsetClass = `trail-node-offset-${lessonIdx % 8}`;
 
                             const nodeWrapper = document.createElement('div');
-                            nodeWrapper.className = `relative flex flex-col items-center z-10 transition-transform ${offsetClass} mb-[10px]`;
+                            nodeWrapper.className = `trail-node-wrapper ${offsetClass}`;
 
                             let speechBubbleHtml = '';
+                            lesson.is_active_node = false;
                             if (!isCompleted && !foundActiveNode) {
                                 foundActiveNode = true;
+                                lesson.is_active_node = true;
                                 speechBubbleHtml = `
                                     <div class="absolute left-full ml-3 top-1/2 -translate-y-1/2 z-20 flex items-center animate-pulse pointer-events-none">
                                         <div class="w-0 h-0 border-t-[5px] border-t-transparent border-b-[5px] border-b-transparent border-r-[6px] border-r-indigo-600 -mr-px"></div>
@@ -494,11 +599,11 @@ require_once __DIR__ . '/includes/header.php';
                                 `;
                             }
 
-                            let btnClasses = 'w-16 h-16 rounded-full flex items-center justify-center border-4 border-white cursor-pointer transition-all outline-none relative ';
+                            let btnClasses = 'trail-node-btn w-16 h-16 rounded-full flex items-center justify-center border-4 border-white cursor-pointer transition-all outline-none relative ';
                             let iconSvg = SVG_ICONS.STAR;
 
                             if (isBoss) {
-                                btnClasses += 'w-18 h-18 bg-rose-600 shadow-[0_6px_0_0_#9f1239] border-amber-300 hover:bg-rose-700 active:translate-y-1 active:shadow-[0_2px_0_0_#9f1239]';
+                                btnClasses += 'w-[72px] h-[72px] bg-rose-600 shadow-[0_6px_0_0_#9f1239] border-amber-300 hover:bg-rose-700 active:translate-y-1 active:shadow-[0_2px_0_0_#9f1239]';
                                 iconSvg = SVG_ICONS.CROWN;
                             } else if (isChest) {
                                 btnClasses += 'w-14 h-14 rounded-2xl bg-amber-500 shadow-[0_5px_0_0_#b45309] hover:bg-amber-600 active:translate-y-1 active:shadow-[0_2px_0_0_#b45309]';
@@ -527,6 +632,12 @@ require_once __DIR__ . '/includes/header.php';
                         });
 
                         treeContainer.appendChild(pathContainer);
+
+                        unitRenderTasks.push({ container: pathContainer, lessons: unit.lessons, unitIdx });
+                        requestAnimationFrame(() => renderUnitSvgTrail(pathContainer, unit.lessons, unitIdx));
+                        if (trailResizeObserver) {
+                            trailResizeObserver.observe(pathContainer);
+                        }
                     });
                 });
         }

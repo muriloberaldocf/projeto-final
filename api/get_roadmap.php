@@ -4,10 +4,16 @@
  * Todos os temas 100% desbloqueados por padrão.
  * Tópicos concluídos desbloqueiam o Modo Desafio Avançado (Questões mais difíceis).
  */
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/db.php';
 
-$userId = $_SESSION['user_id'] ?? 1;
+if (!isLoggedIn()) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Usuário não autenticado.']);
+    exit;
+}
+
+$userId = (int)$_SESSION['user_id'];
 $subjectSlug = $_GET['subject'] ?? 'matematica';
 
 // Busca dados da matéria selecionada
@@ -21,10 +27,10 @@ if (!$subject) {
 }
 
 // Buscar todas as matérias para as abas
-$allSubjects = $pdo->query("SELECT id, name, slug, color_hex, icon FROM subjects ORDER BY order_index ASC")->fetchAll();
+$allSubjects = $pdo->query("SELECT id, name, slug, color_hex, icon FROM subjects ORDER BY order_index ASC, id ASC")->fetchAll();
 
 // Buscar unidades e lições da matéria atual
-$stmtUnits = $pdo->prepare("SELECT * FROM units WHERE subject_id = ? ORDER BY order_index ASC");
+$stmtUnits = $pdo->prepare("SELECT * FROM units WHERE subject_id = ? ORDER BY order_index ASC, id ASC");
 $stmtUnits->execute([$subject['id']]);
 $units = $stmtUnits->fetchAll();
 

@@ -491,3 +491,132 @@ body {
     align-items: center;
     justify-content: space-between;
 }
+
+/* ============================================================
+   TRILHA SVG AVANÇADA (MULTI-CAMADAS 3D + FLUXO ANIMADO)
+   ============================================================ */
+:root {
+    --trail-casing-color: #e2e8f0;
+    --trail-casing-completed: #047857;
+    --trail-casing-active: #4338ca;
+    --trail-locked-track: #cbd5e1;
+    --trail-locked-dash: #94a3b8;
+    --trail-highlight: rgba(255, 255, 255, 0.45);
+    --trail-shadow-color: rgba(15, 23, 42, 0.14);
+}
+
+.trail-path-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding: 18px 0 30px 0;
+    position: relative;
+}
+
+.trail-node-wrapper {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translateX(var(--node-offset, 0px));
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.trail-node-offset-0 { --node-offset: 0px; }
+.trail-node-offset-1 { --node-offset: 46px; }
+.trail-node-offset-2 { --node-offset: 78px; }
+.trail-node-offset-3 { --node-offset: 46px; }
+.trail-node-offset-4 { --node-offset: 0px; }
+.trail-node-offset-5 { --node-offset: -46px; }
+.trail-node-offset-6 { --node-offset: -78px; }
+.trail-node-offset-7 { --node-offset: -46px; }
+
+@media (max-width: 639px) {
+    .trail-node-offset-1,
+    .trail-node-offset-3 { --node-offset: 24px; }
+    .trail-node-offset-2 { --node-offset: 42px; }
+    .trail-node-offset-5,
+    .trail-node-offset-7 { --node-offset: -24px; }
+    .trail-node-offset-6 { --node-offset: -42px; }
+}
+
+.trail-svg-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    overflow: visible;
+}
+
+.trail-path-casing {
+    fill: none;
+    stroke: var(--trail-casing-color);
+    stroke-width: 18;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.trail-path-casing-completed {
+    stroke: var(--trail-casing-completed);
+}
+
+.trail-path-casing-active {
+    stroke: var(--trail-casing-active);
+}
+
+.trail-path-completed {
+    fill: none;
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.trail-path-locked-base {
+    fill: none;
+    stroke: var(--trail-locked-track);
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.trail-path-locked-dash {
+    fill: none;
+    stroke: var(--trail-locked-dash);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 10 14;
+    opacity: 0.75;
+}
+
+.trail-path-active-base {
+    fill: none;
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.trail-path-active-flow {
+    fill: none;
+    stroke: #e0e7ff;
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 12 18;
+    animation: trailEnergyFlow 1.2s linear infinite;
+}
+
+.trail-path-highlight {
+    fill: none;
+    stroke: var(--trail-highlight);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@keyframes trailEnergyFlow {
+    from { stroke-dashoffset: 30; }
+    to   { stroke-dashoffset: 0; }
+}

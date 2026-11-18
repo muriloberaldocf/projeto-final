@@ -40,7 +40,8 @@ if (!defined('APP_NAME')) {
 }
 
 $charset = 'utf8mb4';
-$dsn = "mysql:host=$dbHost;port=$dbPort;charset=$charset";
+$dsnWithDb = "mysql:host=$dbHost;port=$dbPort;dbname=$dbName;charset=$charset";
+$dsnNoDb   = "mysql:host=$dbHost;port=$dbPort;charset=$charset";
 $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -48,46 +49,42 @@ $options = [
 ];
 
 try {
-    // 1. Conectar ao servidor MySQL
-    $pdo = new PDO($dsn, $dbUser, $dbPass, $options);
-    
-    // 2. Garantir que o banco hipogabarito existe
-    $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $pdo->exec("USE `$dbName`");
+    try {
+        // 1. Conectar diretamente ao banco de dados (evita comandos DDL em toda requisição)
+        $pdo = new PDO($dsnWithDb, $dbUser, $dbPass, $options);
+    } catch (\PDOException $firstEx) {
+        // Fallback apenas na primeira instalação caso o banco ainda não exista
+        $pdo = new PDO($dsnNoDb, $dbUser, $dbPass, $options);
+        $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $pdo->exec("USE `$dbName`");
 
-    // 3. Verificar se as tabelas já foram criadas; se não, executa o schema.sql automaticamente
-    $tablesCheck = $pdo->query("SHOW TABLES LIKE 'users'")->fetch();
-    if (!$tablesCheck) {
-        $sqlFile = __DIR__ . '/../database/schema.sql';
-        if (file_exists($sqlFile)) {
-            $sqlContent = file_get_contents($sqlFile);
-            $pdo->exec($sqlContent);
+        $tablesCheck = $pdo->query("SHOW TABLES LIKE 'users'")->fetch();
+        if (!$tablesCheck) {
+            $sqlFile = __DIR__ . '/../database/schema.sql';
+            if (file_exists($sqlFile)) {
+                $sqlContent = file_get_contents($sqlFile);
+                $pdo->exec($sqlContent);
+            }
         }
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `user_daily_activity` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `user_id` INT NOT NULL,
+            `activity_date` DATE NOT NULL,
+            `xp_earned` INT DEFAULT 0,
+            `lessons_completed` INT DEFAULT 0,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY `unique_user_date` (`user_id`, `activity_date`),
+            FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `login_attempts` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `ip_address` VARCHAR(45) NOT NULL,
+            `attempted_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_ip_time` (`ip_address`, `attempted_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
-
-    // Garantir tabela de atividade diária
-    $pdo->exec("CREATE TABLE IF NOT EXISTS `user_daily_activity` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `user_id` INT NOT NULL,
-        `activity_date` DATE NOT NULL,
-        `xp_earned` INT DEFAULT 0,
-        `lessons_completed` INT DEFAULT 0,
-        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY `unique_user_date` (`user_id`, `activity_date`),
-        FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
-    // Garantir tabela para rate limiting contra ataques de força bruta
-    $pdo->exec("CREATE TABLE IF NOT EXISTS `login_attempts` (
-        `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `ip_address` VARCHAR(45) NOT NULL,
-        `attempted_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX `idx_ip_time` (`ip_address`, `attempted_at`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
-    // Autoseed automático desativado para preservar o banco oficial de questões reais dos vestibulares.
-    
 } catch (\PDOException $e) {
     // Tela de Erro Amigável, Bonita e com Rostinho Triste quando o MySQL está desligado
     die("<!DOCTYPE html>
