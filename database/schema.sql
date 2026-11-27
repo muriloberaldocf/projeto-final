@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS `users` (
     `xp` INT DEFAULT 0,
     `level` INT DEFAULT 1,
     `streak_days` INT DEFAULT 1,
+    `streak_freezes` INT DEFAULT 1,
+    `last_freeze_used_date` DATE DEFAULT NULL,
     `last_active_date` DATE DEFAULT NULL,
     `hearts` INT DEFAULT 5,
     `max_hearts` INT DEFAULT 5,
@@ -70,6 +72,8 @@ CREATE TABLE IF NOT EXISTS `questions` (
     `explanation_text` TEXT NOT NULL,
     `difficulty` ENUM('fácil', 'médio', 'difícil') DEFAULT 'médio',
     `is_boss` TINYINT(1) DEFAULT 0,
+    `question_type` ENUM('multiple_choice', 'formula_builder', 'match_pairs', 'true_false') NOT NULL DEFAULT 'multiple_choice',
+    `formula_data` TEXT NULL DEFAULT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (`lesson_id`) REFERENCES `lessons`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -92,8 +96,10 @@ CREATE TABLE IF NOT EXISTS `user_answers` (
     `user_id` INT NOT NULL,
     `question_id` INT NOT NULL,
     `chosen_option` ENUM('a', 'b', 'c', 'd', 'e') NOT NULL,
+    `chosen_formula` VARCHAR(255) NULL DEFAULT NULL,
     `is_correct` TINYINT(1) NOT NULL,
     `answered_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_user_question_id` (`user_id`, `question_id`, `id`),
     FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
     FOREIGN KEY (`question_id`) REFERENCES `questions`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

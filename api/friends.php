@@ -11,7 +11,7 @@ if (!isLoggedIn()) {
     exit;
 }
 
-$userId = $_SESSION['user_id'];
+$userId = (int)$_SESSION['user_id'];
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 // 1. Buscar Alunos por Nome ou Email com Status da Relação

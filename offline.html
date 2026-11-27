@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sem Conexão — HipoGabarito</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #F1EFF5; color: #17151C; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .card { background: #fff; border: 2px solid #e2e8f0; border-radius: 24px; padding: 32px; max-width: 400px; text-align: center; box-shadow: 0 6px 0 #e2e8f0; }
+        h1 { font-size: 1.35rem; margin: 12px 0 8px; }
+        p { font-size: 0.9rem; color: #64748b; margin: 0 0 20px; }
+        button { background: #6842C2; color: #fff; border: none; border-radius: 14px; padding: 12px 24px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 #3D256B; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div style="font-size: 3rem;">📡</div>
+        <h1>Você está offline</h1>
+        <p>Verifique sua conexão com a internet para continuar sua trilha no HipoGabarito.</p>
+        <button onclick="window.location.reload()">Tentar novamente</button>
+    </div>
+</body>
+</html>

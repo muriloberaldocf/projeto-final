@@ -124,7 +124,6 @@ Inspirado no modelo de engajamento do Duolingo e no rigor avaliativo do ENEM/INE
 | **RF-09** | Simulados Cronometrados (`simulado.php`) | Geração de provas de 30 questões balanceadas por dificuldade, cronômetro regressivo/progressivo e análise de acertos por matéria. | **ALTA** |
 | **RF-10** | Loja & Perfil (`profile.php`) | Gerenciamento de foto de perfil, seleção de avatares desbloqueáveis por XP e seleção de molduras com animações CSS/glow. | **MÉDIA** |
 | **RF-11** | Ranking & Amigos (`leaderboard.php`) | Tabela de classificação ordenada por XP com busca de colegas, envio de solicitações de amizade e pódio arcade. | **MÉDIA** |
-| **RF-12** | Guia de Cursos (`course_guide.php`) | Pesquisa integrada de cursos superiores com filtros de intenção (Notas de corte SISU/ENEM, Existência do curso e Grade Curricular). | **MÉDIA** |
 | **RF-13** | Raio-X & Métricas (`metricas.php`) | Painel de analytics do vestibulando com gráficos Chart.js (Radar por Matéria, Curva de Dificuldade, Competências C1-C5 e Consistência de XP em 14 dias), filtros temporais e diagnóstico inteligente. | **ALTA** |
 
 ---

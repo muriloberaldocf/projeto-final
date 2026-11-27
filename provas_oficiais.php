@@ -445,7 +445,13 @@ require_once __DIR__ . '/includes/header.php';
             <?php require_once __DIR__ . '/includes/sidebar.php'; ?>
 
             <!-- CONTEÚDO PRINCIPAL: CENTRAL DE PROVAS -->
-            <section class="lg:col-span-9 space-y-6">
+            <?php
+            $desktopOnlyTitle = 'Provas Oficiais disponíveis no computador';
+            $desktopOnlyDesc = 'A visualização e download dos cadernos oficiais de prova foram otimizados para telas maiores. Acesse pelo computador para consultar as provas.';
+            $desktopOnlyIcon = 'bi-file-earmark-pdf-fill';
+            require __DIR__ . '/includes/desktop_only_notice.php';
+            ?>
+            <section class="hidden lg:block lg:col-span-9 space-y-6">
 
                 <!-- HERO BANNER -->
                 <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white rounded-3xl p-6 sm:p-8 shadow-[0_4px_0_0_#1e1b4b] border-2 border-indigo-800/60 relative overflow-hidden">

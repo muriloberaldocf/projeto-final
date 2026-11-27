@@ -2,38 +2,56 @@
 require_once __DIR__ . '/config/db.php';
 checkAuth();
 
-$lessonId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+$lessonId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
 $stage = filter_input(INPUT_GET, 'stage', FILTER_VALIDATE_INT) ?: 1;
-$mode = $_GET['mode'] ?? '';
+$mode = trim($_GET['mode'] ?? '');
+$subjectParam = trim($_GET['subject'] ?? '');
 
-if ($mode === 'errors' && !$lessonId) {
-    $lessonId = 1;
+if ($mode === 'errors' || $mode === 'formulas_track') {
+    // Modo Caderno de Erros ou Treino de Fórmulas por Trilha (não depende de uma lição específica)
+    $subjectSlug = $subjectParam !== '' ? $subjectParam : 'matematica';
+    $stmtSub = $pdo->prepare("SELECT name, slug FROM subjects WHERE slug = ? LIMIT 1");
+    $stmtSub->execute([$subjectSlug]);
+    $subRow = $stmtSub->fetch(PDO::FETCH_ASSOC);
+
+    if (!$subRow) {
+        $stmtSub = $pdo->query("SELECT name, slug FROM subjects ORDER BY order_index ASC, id ASC LIMIT 1");
+        $subRow = $stmtSub->fetch(PDO::FETCH_ASSOC);
+    }
+
+    $subjectSlug = $subRow['slug'] ?? 'matematica';
+    $subjectName = $subRow['name'] ?? 'Matemática';
+    $lessonInfo = [
+        'title' => ($mode === 'errors' ? 'Caderno de Erros — ' : 'Treino de Fórmulas — ') . $subjectName
+    ];
+} else {
+    if (!$lessonId) {
+        header("Location: dashboard.php");
+        exit;
+    }
+
+    // Buscar o slug e nome da matéria desta lição para manter a navegação ao sair
+    $stmtLesson = $pdo->prepare("
+        SELECT l.*, s.name AS subject_name, s.slug AS subject_slug 
+        FROM lessons l 
+        JOIN units u ON l.unit_id = u.id 
+        JOIN subjects s ON u.subject_id = s.id 
+        WHERE l.id = ?
+    ");
+    $stmtLesson->execute([$lessonId]);
+    $lessonInfo = $stmtLesson->fetch();
+
+    $subjectSlug = $lessonInfo['subject_slug'] ?? 'matematica';
+    $subjectName = $lessonInfo['subject_name'] ?? 'Matemática';
 }
-
-if (!$lessonId) {
-    header("Location: dashboard.php");
-    exit;
-}
-
-// Buscar o slug e nome da matéria desta lição para manter a navegação ao sair
-$stmtLesson = $pdo->prepare("
-    SELECT l.*, s.name AS subject_name, s.slug AS subject_slug 
-    FROM lessons l 
-    JOIN units u ON l.unit_id = u.id 
-    JOIN subjects s ON u.subject_id = s.id 
-    WHERE l.id = ?
-");
-$stmtLesson->execute([$lessonId]);
-$lessonInfo = $stmtLesson->fetch();
-
-$subjectSlug = $lessonInfo['subject_slug'] ?? 'matematica';
-$subjectName = $lessonInfo['subject_name'] ?? 'Matemática';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#6842C2">
+    <link rel="manifest" href="manifest.json">
     <title><?= htmlspecialchars($lessonInfo['title'] ?? 'Lição') ?> — HipoGabarito</title>
 
     <!-- ANTI-FLICKER -->
@@ -58,10 +76,11 @@ $subjectName = $lessonInfo['subject_name'] ?? 'Matemática';
     <link rel="stylesheet" href="assets/css/lesson.css?v=<?= time() ?>">
     <link rel="stylesheet" href="assets/css/dark-mode.css?v=<?= time() ?>">
     <script>
-        window.LESSON_ID = <?= $lessonId ?>;
+        window.LESSON_ID = <?= (int)$lessonId ?>;
         window.LESSON_STAGE = <?= (int)$stage ?>;
-        window.LESSON_MODE = '<?= htmlspecialchars($mode) ?>';
-        window.SUBJECT_SLUG = '<?= htmlspecialchars($subjectSlug) ?>';
+        window.LESSON_MODE = '<?= htmlspecialchars($mode, ENT_QUOTES, 'UTF-8') ?>';
+        window.SUBJECT_SLUG = '<?= htmlspecialchars($subjectSlug, ENT_QUOTES, 'UTF-8') ?>';
+        window.SUBJECT_NAME = '<?= htmlspecialchars($subjectName, ENT_QUOTES, 'UTF-8') ?>';
     </script>
 </head>
 <body class="lesson-page">

@@ -310,36 +310,101 @@ try {
     $subjectInput = trim($_GET['subject_id'] ?? $_POST['subject_id'] ?? '0');
     $day = (int)($_GET['day'] ?? $_POST['day'] ?? 0);
 
-    $examFilter = "";
+    // MODO MINI-SIMULADO INTELIGENTE PELOS PONTOS FRACOS (15 QUESTÕES)
+    if ($exam === 'weaknesses') {
+        $weakCount = ($count > 0 && $count <= 45) ? $count : 15;
+
+        // 1. Descobrir as 2 matérias com menor taxa de acerto do usuário
+        $stmtWeakSub = $pdo->prepare("
+            SELECT s.id, s.name,
+                   COUNT(ua.id) AS total_ans,
+                   SUM(CASE WHEN ua.is_correct = 1 THEN 1 ELSE 0 END) AS correct_ans
+            FROM user_answers ua
+            JOIN questions q ON ua.question_id = q.id
+            JOIN lessons l ON q.lesson_id = l.id
+            JOIN units u ON l.unit_id = u.id
+            JOIN subjects s ON u.subject_id = s.id
+            WHERE ua.user_id = ?
+            GROUP BY s.id, s.name
+            HAVING total_ans >= 1
+            ORDER BY (SUM(CASE WHEN ua.is_correct = 1 THEN 1 ELSE 0 END) / GREATEST(1, COUNT(ua.id))) ASC, COUNT(ua.id) DESC
+            LIMIT 2
+        ");
+        $stmtWeakSub->execute([$userId]);
+        $weakSubjects = $stmtWeakSub->fetchAll(PDO::FETCH_ASSOC);
+
+        $weakSubjectIds = array_map('intval', array_column($weakSubjects, 'id'));
+        $focusLabels = array_map(static function ($row) {
+            $rate = round(($row['correct_ans'] / max(1, $row['total_ans'])) * 100);
+            return "{$row['name']} ({$rate}%)";
+        }, $weakSubjects);
+
+        $whereWeak = " WHERE q.question_type = 'multiple_choice' ";
+        $paramsWeak = [];
+        if (!empty($weakSubjectIds)) {
+            $inPh = implode(',', array_fill(0, count($weakSubjectIds), '?'));
+            $whereWeak .= " AND s.id IN ($inPh) ";
+            $paramsWeak = $weakSubjectIds;
+        }
+
+        $stmtWeakQ = $pdo->prepare(
+            $baseSelect . $whereWeak .
+            " ORDER BY FIELD(q.difficulty, 'fácil', 'médio', 'difícil'), RAND() LIMIT " . (int)$weakCount
+        );
+        $stmtWeakQ->execute($paramsWeak);
+        $weakQuestions = $stmtWeakQ->fetchAll(PDO::FETCH_ASSOC);
+
+        // Fallback se não atingiu 15 questões nas matérias fracas
+        if (count($weakQuestions) < $weakCount) {
+            $existingIds = array_column($weakQuestions, 'id');
+            $need = $weakCount - count($weakQuestions);
+            $exClause = !empty($existingIds) ? (' AND q.id NOT IN (' . implode(',', array_map('intval', $existingIds)) . ')') : '';
+            $stmtFill = $pdo->query(
+                $baseSelect . " WHERE q.question_type = 'multiple_choice'{$exClause} ORDER BY RAND() LIMIT " . (int)$need
+            );
+            $weakQuestions = array_merge($weakQuestions, $stmtFill->fetchAll(PDO::FETCH_ASSOC));
+        }
+
+        echo json_encode([
+            'status' => 'success',
+            'exam' => 'weaknesses',
+            'focus_subjects' => $focusLabels,
+            'total' => count($weakQuestions),
+            'questions' => $weakQuestions
+        ]);
+        exit;
+    }
+
+    $examFilter = " AND q.question_type = 'multiple_choice'";
     if ($exam === 'enem') {
         if ($year >= 1998 && $year <= 2026) {
-            $examFilter = " AND q.exam_source LIKE 'ENEM " . $year . "%'";
+            $examFilter .= " AND q.exam_source LIKE 'ENEM " . $year . "%'";
         } else {
-            $examFilter = " AND q.exam_source LIKE '%ENEM%'";
+            $examFilter .= " AND q.exam_source LIKE '%ENEM%'";
         }
     } elseif ($exam === 'fuvest') {
         if ($year >= 2010 && $year <= 2026) {
-            $examFilter = " AND (q.exam_source LIKE 'FUVEST " . $year . "%' OR q.exam_source LIKE 'USP " . $year . "%')";
+            $examFilter .= " AND (q.exam_source LIKE 'FUVEST " . $year . "%' OR q.exam_source LIKE 'USP " . $year . "%')";
         } else {
-            $examFilter = " AND (q.exam_source LIKE '%FUVEST%' OR q.exam_source LIKE '%USP%')";
+            $examFilter .= " AND (q.exam_source LIKE '%FUVEST%' OR q.exam_source LIKE '%USP%')";
         }
     } elseif ($exam === 'unicamp') {
         if ($year >= 2010 && $year <= 2026) {
-            $examFilter = " AND q.exam_source LIKE 'UNICAMP " . $year . "%'";
+            $examFilter .= " AND q.exam_source LIKE 'UNICAMP " . $year . "%'";
         } else {
-            $examFilter = " AND q.exam_source LIKE '%UNICAMP%'";
+            $examFilter .= " AND q.exam_source LIKE '%UNICAMP%'";
         }
     } elseif ($exam === 'unesp') {
         if ($year >= 2010 && $year <= 2026) {
-            $examFilter = " AND q.exam_source LIKE 'UNESP " . $year . "%'";
+            $examFilter .= " AND q.exam_source LIKE 'UNESP " . $year . "%'";
         } else {
-            $examFilter = " AND q.exam_source LIKE '%UNESP%'";
+            $examFilter .= " AND q.exam_source LIKE '%UNESP%'";
         }
     } elseif ($exam === 'uerj') {
         if ($year >= 2010 && $year <= 2026) {
-            $examFilter = " AND q.exam_source LIKE 'UERJ " . $year . "%'";
+            $examFilter .= " AND q.exam_source LIKE 'UERJ " . $year . "%'";
         } else {
-            $examFilter = " AND q.exam_source LIKE '%UERJ%'";
+            $examFilter .= " AND q.exam_source LIKE '%UERJ%'";
         }
     }
     // misto = sem filtro de banca

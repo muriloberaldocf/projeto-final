@@ -123,7 +123,7 @@ if ($action === 'register') {
 
     session_regenerate_id(true);
 
-    $_SESSION['user_id'] = $pdo->lastInsertId();
+    $_SESSION['user_id'] = (int)$pdo->lastInsertId();
     $_SESSION['user_name'] = $name;
     $_SESSION['user_role'] = 'student';
 

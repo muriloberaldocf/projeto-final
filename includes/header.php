@@ -15,9 +15,13 @@ if (isset($_SESSION['user_id'])) {
 
     $userStreakDays = $streakStatus['streak_days'];
     $isStreakActive = $streakStatus['is_active_today'];
+    $userStreakFreezes = (int)($streakStatus['streak_freezes'] ?? 0);
+    $freezeSavedYesterday = (bool)($streakStatus['freeze_saved_yesterday'] ?? false);
 } else {
     $userStreakDays = 0;
     $isStreakActive = false;
+    $userStreakFreezes = 0;
+    $freezeSavedYesterday = false;
 }
 
 $userAvatar = (!empty($user['avatar']) && trim($user['avatar']) !== '') ? $user['avatar'] : 'assets/img/default_avatar.jpg';
@@ -35,6 +39,12 @@ $pageTitle = $pageTitle ?? 'HipoGabarito — Plataforma Gamificada de Estudos';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= htmlspecialchars(getCsrfToken()) ?>">
+    <meta name="theme-color" content="#6842C2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="HipoGabarito">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="assets/img/pwa-icon-192.png">
     <title><?= htmlspecialchars($pageTitle) ?></title>
 
     <!-- ANTI-FLICKER: Aplicar tema salvo ANTES de qualquer renderização -->
@@ -89,7 +99,32 @@ $pageTitle = $pageTitle ?? 'HipoGabarito — Plataforma Gamificada de Estudos';
             setTimeout(function() {
                 document.documentElement.classList.remove('no-transition');
             }, 50);
+
+            // Registro do Service Worker (PWA)
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('sw.js').catch(function() {});
+            }
         });
+
+        let deferredPwaPrompt = null;
+        window.addEventListener('beforeinstallprompt', function(e) {
+            e.preventDefault();
+            deferredPwaPrompt = e;
+            const btn = document.getElementById('btnInstallPwa');
+            if (btn) {
+                btn.classList.remove('hidden');
+                btn.classList.add('inline-flex');
+            }
+        });
+        function installHipoApp() {
+            if (!deferredPwaPrompt) return;
+            deferredPwaPrompt.prompt();
+            deferredPwaPrompt.userChoice.finally(function() {
+                deferredPwaPrompt = null;
+                const btn = document.getElementById('btnInstallPwa');
+                if (btn) btn.classList.add('hidden');
+            });
+        }
     </script>
 </head>
 <body class="min-h-full font-sans antialiased text-[#17151C] bg-[#F1EFF5] selection:bg-[#6842C2] selection:text-white flex flex-col min-h-screen">
@@ -104,7 +139,7 @@ $pageTitle = $pageTitle ?? 'HipoGabarito — Plataforma Gamificada de Estudos';
             <!-- HUD STATUS DO ALUNO -->
             <div class="flex items-center gap-1.5 sm:gap-3">
                 <!-- TOGGLE DARK MODE -->
-                <button id="themeToggleBtn" onclick="toggleTheme()" class="theme-toggle-btn shrink-0" title="Alternar Modo Escuro">
+                <button id="themeToggleBtn" onclick="toggleTheme()" class="theme-toggle-btn min-w-[40px] min-h-[40px] inline-flex items-center justify-center shrink-0" title="Alternar Modo Escuro">
                     <i class="bi bi-moon-stars-fill text-sm sm:text-base" id="themeIcon"></i>
                 </button>
 
@@ -150,6 +185,18 @@ $pageTitle = $pageTitle ?? 'HipoGabarito — Plataforma Gamificada de Estudos';
                     <span class="font-outfit font-extrabold text-slate-500 text-xs sm:text-sm whitespace-nowrap"><?= $userStreakDays ?><span class="hidden sm:inline"> dias</span></span>
                 </div>
                 <?php endif; ?>
+
+                <!-- ESCUDO DE OFENSIVA (STREAK FREEZE) -->
+                <a href="profile.php#streakFreezeCard" class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-2xl border-2 text-decoration-none transition-all shrink-0 <?= $freezeSavedYesterday ? 'bg-sky-100 border-sky-400 text-sky-800 shadow-[0_2px_0_0_#0284c7]' : ($userStreakFreezes > 0 ? 'bg-sky-50 border-sky-200 text-sky-700 shadow-[0_2px_0_0_#bae6fd]' : 'bg-slate-100 border-slate-200 text-slate-400') ?>" title="<?= $freezeSavedYesterday ? 'Seu Escudo de Gelo salvou sua ofensiva ontem! Escudos restantes: ' . $userStreakFreezes . '/2' : 'Escudos de Ofensiva (Streak Freeze): ' . $userStreakFreezes . '/2 — protege automaticamente se você faltar 1 dia!' ?>">
+                    <i class="bi bi-snow2 text-sm <?= $userStreakFreezes > 0 ? 'text-sky-500' : 'text-slate-400' ?>"></i>
+                    <span class="font-outfit font-extrabold text-xs"><?= $userStreakFreezes ?>/2</span>
+                </a>
+
+                <!-- BOTÃO PWA INSTALAR APP (VISÍVEL APENAS QUANDO SUPORTADO) -->
+                <button type="button" id="btnInstallPwa" onclick="installHipoApp()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-700 font-outfit font-extrabold text-xs shadow-[0_2px_0_0_#c7d2fe] shrink-0 transition-all" title="Instalar HipoGabarito como App">
+                    <i class="bi bi-download text-xs"></i>
+                    <span class="hidden md:inline">Instalar App</span>
+                </button>
 
                 <!-- Pílula de XP -->
                 <div class="flex items-center gap-1 sm:gap-2 bg-white px-2 sm:px-4 py-1 sm:py-1.5 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-[0_2px_0_0_#e2e8f0] shrink-0">

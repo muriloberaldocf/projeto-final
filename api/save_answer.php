@@ -19,14 +19,15 @@ $data = json_decode(file_get_contents('php://input'), true);
 
 $questionId = filter_var($data['question_id'] ?? 0, FILTER_VALIDATE_INT);
 $chosenOption = strtolower(trim($data['chosen_option'] ?? ''));
+$chosenTokens = is_array($data['chosen_tokens'] ?? null) ? $data['chosen_tokens'] : null;
 
-if (!$questionId || !in_array($chosenOption, ['a', 'b', 'c', 'd', 'e'])) {
+if (!$questionId) {
     echo json_encode(['success' => false, 'message' => 'Parâmetros de resposta inválidos.']);
     exit;
 }
 
 // O servidor busca a resposta oficial no banco — nunca confia no cliente
-$stmtQ = $pdo->prepare("SELECT correct_option, explanation_text FROM questions WHERE id = ?");
+$stmtQ = $pdo->prepare("SELECT correct_option, explanation_text, question_type, formula_data FROM questions WHERE id = ?");
 $stmtQ->execute([$questionId]);
 $qRow = $stmtQ->fetch();
 
@@ -35,12 +36,78 @@ if (!$qRow) {
     exit;
 }
 
+$questionType = $qRow['question_type'] ?? 'multiple_choice';
 $correctOption = strtolower(trim($qRow['correct_option']));
 $explanationText = trim($qRow['explanation_text'] ?? '');
-$isCorrect = ($correctOption === $chosenOption) ? 1 : 0;
+$displayFormula = null;
 
-$stmt = $pdo->prepare("INSERT INTO user_answers (user_id, question_id, chosen_option, is_correct, answered_at) VALUES (?, ?, ?, ?, NOW())");
-$stmt->execute([$userId, $questionId, $chosenOption, $isCorrect]);
+if ($questionType === 'formula_builder') {
+    if (!is_array($chosenTokens) || empty($chosenTokens)) {
+        echo json_encode(['success' => false, 'message' => 'Peças da fórmula inválidas.']);
+        exit;
+    }
+
+    $formulaData = json_decode($qRow['formula_data'] ?? '', true);
+    $acceptedAnswers = is_array($formulaData['accepted_answers'] ?? null) ? $formulaData['accepted_answers'] : [];
+    $displayFormula = $formulaData['display_formula'] ?? '';
+
+    $normalizedChosen = array_map(static function ($tok) {
+        return trim((string)$tok);
+    }, $chosenTokens);
+
+    $isCorrect = 0;
+    foreach ($acceptedAnswers as $accepted) {
+        if (!is_array($accepted) || count($accepted) !== count($normalizedChosen)) {
+            continue;
+        }
+        $normalizedAccepted = array_map(static function ($tok) {
+            return trim((string)$tok);
+        }, $accepted);
+        if ($normalizedChosen === $normalizedAccepted) {
+            $isCorrect = 1;
+            break;
+        }
+    }
+
+    $chosenOptionToSave = $isCorrect ? 'a' : 'e';
+    $chosenFormulaStr = mb_substr(implode(' | ', $normalizedChosen), 0, 250);
+
+    $stmt = $pdo->prepare("INSERT INTO user_answers (user_id, question_id, chosen_option, chosen_formula, is_correct, answered_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $stmt->execute([$userId, $questionId, $chosenOptionToSave, $chosenFormulaStr, $isCorrect]);
+} elseif ($questionType === 'true_false') {
+    if (!array_key_exists('chosen_bool', $data)) {
+        echo json_encode(['success' => false, 'message' => 'Resposta Verdadeiro/Falso inválida.']);
+        exit;
+    }
+    $formulaData = json_decode($qRow['formula_data'] ?? '', true);
+    $correctBool = (bool)($formulaData['correct_bool'] ?? false);
+    $chosenBool = (bool)$data['chosen_bool'];
+    $isCorrect = ($chosenBool === $correctBool) ? 1 : 0;
+    $chosenOptionToSave = $isCorrect ? 'a' : 'e';
+    $chosenLabel = $chosenBool ? 'Verdadeiro' : 'Falso';
+
+    $stmt = $pdo->prepare("INSERT INTO user_answers (user_id, question_id, chosen_option, chosen_formula, is_correct, answered_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $stmt->execute([$userId, $questionId, $chosenOptionToSave, $chosenLabel, $isCorrect]);
+} elseif ($questionType === 'match_pairs') {
+    $mistakesCount = max(0, (int)($data['mistakes_count'] ?? 0));
+    $allMatched = (bool)($data['all_matched'] ?? false);
+    $isCorrect = ($allMatched && $mistakesCount <= 1) ? 1 : 0;
+    $chosenOptionToSave = $isCorrect ? 'a' : 'e';
+    $chosenLabel = "Pares ({$mistakesCount} erros)";
+
+    $stmt = $pdo->prepare("INSERT INTO user_answers (user_id, question_id, chosen_option, chosen_formula, is_correct, answered_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $stmt->execute([$userId, $questionId, $chosenOptionToSave, $chosenLabel, $isCorrect]);
+} else {
+    if (!in_array($chosenOption, ['a', 'b', 'c', 'd', 'e'])) {
+        echo json_encode(['success' => false, 'message' => 'Parâmetros de resposta inválidos.']);
+        exit;
+    }
+
+    $isCorrect = ($correctOption === $chosenOption) ? 1 : 0;
+
+    $stmt = $pdo->prepare("INSERT INTO user_answers (user_id, question_id, chosen_option, is_correct, answered_at) VALUES (?, ?, ?, ?, NOW())");
+    $stmt->execute([$userId, $questionId, $chosenOption, $isCorrect]);
+}
 
 // Checar Combo de Acertos Consecutivos (10x e 20x)
 $comboMilestone = null;

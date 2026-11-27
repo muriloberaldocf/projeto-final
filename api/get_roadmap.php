@@ -50,6 +50,15 @@ foreach ($completedLessonsRaw as $row) {
 $tree = [];
 $accumulatedLessons = [];
 
+// Identificar quais lições possuem exercícios interativos de fórmula (formula_builder)
+$lessonsWithFormulas = [];
+try {
+    $stmtFMap = $pdo->query("SELECT DISTINCT lesson_id FROM questions WHERE question_type = 'formula_builder'");
+    foreach ($stmtFMap->fetchAll(PDO::FETCH_COLUMN) as $fid) {
+        $lessonsWithFormulas[(int)$fid] = true;
+    }
+} catch (Exception $e) {}
+
 foreach ($units as $unit) {
     $stmtLessons = $pdo->prepare("SELECT * FROM lessons WHERE unit_id = ? ORDER BY order_index ASC");
     $stmtLessons->execute([$unit['id']]);
@@ -97,6 +106,7 @@ foreach ($units as $unit) {
             'total_stages' => 4,
             'pending_previous_count' => $pendingCount,
             'can_skip_ahead' => (!$isCompleted && $pendingCount > 0),
+            'has_formulas' => isset($lessonsWithFormulas[(int)$lesson['id']]),
             'cumulative_topics' => $topicsUpToHere
         ];
 
@@ -121,10 +131,18 @@ $stmtUser = $pdo->prepare("SELECT name, avatar, xp, level, streak_days, hearts F
 $stmtUser->execute([$userId]);
 $userData = $stmtUser->fetch();
 
+// Caderno de Erros: erros pendentes (última tentativa is_correct = 0) por trilha
+$errorsSummary = getPendingErrorsSummaryBySubject($pdo, $userId);
+$currentSubjectSlug = $subject['slug'] ?? 'matematica';
+$currentSubjectErrors = $errorsSummary['by_subject'][$currentSubjectSlug]['count'] ?? 0;
+
 echo json_encode([
     'success' => true,
     'user' => $userData,
     'subjects' => $allSubjects,
     'current_subject' => $subject,
-    'units' => $tree
+    'units' => $tree,
+    'current_subject_errors' => $currentSubjectErrors,
+    'errors_by_subject' => array_values($errorsSummary['by_subject']),
+    'total_pending_errors' => $errorsSummary['total']
 ]);

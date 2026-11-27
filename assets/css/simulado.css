@@ -467,3 +467,13 @@ h1, h2, h3, h4, h5, h6, .outfit-font {
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+
+/* ===== MODO FOCO DA PROVA: sem sidebar/header, prova centralizada no topo ===== */
+/* O aside usa "lg:block", que sobrescrevia o "hidden" no desktop */
+body.exam-focus #mainSidebar,
+body.exam-focus #bottomNavBar,
+body.exam-focus > header { display: none !important; }
+
+body.exam-focus main { max-width: 1280px; padding-top: 1rem; }
+body.exam-focus #simuladoSection { grid-column: 1 / -1 !important; }

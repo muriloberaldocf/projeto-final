@@ -8,8 +8,21 @@ $today = date('Y-m-d');
 // Buscar progresso diário REAL do usuário
 $dailyXpEarned = 0;
 $dailyLessonsCompleted = 0;
+$showHipoOnboarding = (isset($_GET['tutorial']) && $_GET['tutorial'] === '1');
 
 if ($userId) {
+    // 0. Verificar se é o primeiro acesso do usuário (tutorial do Hipo só na primeira vez)
+    if (!$showHipoOnboarding) {
+        try {
+            $stmtOnb = $pdo->prepare("SELECT onboarding_completed FROM users WHERE id = ?");
+            $stmtOnb->execute([$userId]);
+            $onbVal = $stmtOnb->fetchColumn();
+            if ($onbVal !== false && (int)$onbVal === 0) {
+                $showHipoOnboarding = true;
+            }
+        } catch (Exception $e) {}
+    }
+
     // 1. Tentar pegar da tabela de atividade diária
     try {
         $stmtDaily = $pdo->prepare("SELECT xp_earned, lessons_completed FROM user_daily_activity WHERE user_id = ? AND activity_date = ?");
@@ -39,15 +52,10 @@ $dailyGoalPercent = min(100, round(($dailyXpEarned / $dailyGoalTarget) * 100));
 $isGoalCompleted = ($dailyXpEarned >= $dailyGoalTarget);
 $isLessonCompleted = ($dailyLessonsCompleted >= 1);
 
-// Contabilizar questões no Caderno de Erros do vestibulando
-$userErrorsCount = 0;
-if ($userId) {
-    try {
-        $stmtErrCount = $pdo->prepare("SELECT COUNT(DISTINCT question_id) FROM user_answers WHERE user_id = ? AND is_correct = 0");
-        $stmtErrCount->execute([$userId]);
-        $userErrorsCount = (int)$stmtErrCount->fetchColumn();
-    } catch (Exception $e) {}
-}
+// Contabilizar questões pendentes no Caderno de Erros por trilha (última tentativa is_correct = 0)
+$initialSubjectSlug = $_GET['subject'] ?? 'matematica';
+$errorsSummary = $userId ? getPendingErrorsSummaryBySubject($pdo, $userId) : ['by_subject' => [], 'total' => 0];
+$userErrorsCount = $errorsSummary['by_subject'][$initialSubjectSlug]['count'] ?? 0;
 
 $pageTitle = 'Trilha de Aprendizado — HipoGabarito';
 require_once __DIR__ . '/includes/header.php';
@@ -95,6 +103,10 @@ require_once __DIR__ . '/includes/header.php';
                         <h2 class="font-outfit font-black text-xl sm:text-2xl mb-1">Olá, <?= htmlspecialchars(explode(' ', $user['name'] ?? 'Estudante')[0]) ?>!</h2>
                         <p class="text-xs sm:text-sm text-indigo-100 font-medium mb-0">Escolha um tópico na trilha abaixo e arrase nos vestibulares!</p>
                     </div>
+                    <a href="formulario.php" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-outfit font-extrabold text-xs border border-white/25 no-underline shrink-0 transition-all z-10">
+                        <i class="bi bi-calculator-fill text-amber-300"></i>
+                        <span>Meu Formulário</span>
+                    </a>
                 </div>
 
                 <div id="roadmapMapTree" class="space-y-4">
@@ -212,28 +224,30 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <!-- CADERNO DE ERROS (REVISÃO INTELIGENTE DO VESTIBULANDO) -->
-                <div class="bg-white rounded-3xl border-2 border-rose-200 p-3.5 shadow-[0_3px_0_0_#fecdd3]">
-                    <div class="flex items-center justify-between mb-1.5">
-                        <div class="flex items-center gap-1.5">
-                            <h4 class="font-outfit font-extrabold text-slate-900 text-sm mb-0">Caderno de Erros</h4>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
-                                <?= $userErrorsCount ?> <?= $userErrorsCount === 1 ? 'questão' : 'questões' ?>
-                            </span>
+                <!-- CADERNO DE ERROS (MINIMALISTA POR TRILHA) -->
+                <div id="errorNotebookCard" class="bg-white rounded-3xl border-2 border-slate-200 p-4 shadow-[0_3px_0_0_#e2e8f0]">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="min-w-0">
+                            <h4 class="font-outfit font-extrabold text-slate-900 text-sm mb-0 leading-tight">Caderno de Erros</h4>
+                            <span id="errorNotebookSubtitle" class="text-[11px] font-medium text-slate-400 block truncate">Trilha selecionada</span>
                         </div>
-                        <div class="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200">
-                            <i class="bi bi-journal-x text-xs"></i>
-                        </div>
+                        <span id="errorNotebookBadge" class="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-xl text-xs font-outfit font-extrabold shrink-0 <?= $userErrorsCount > 0 ? 'bg-rose-50 text-rose-600 border border-rose-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200' ?>">
+                            <?= $userErrorsCount ?>
+                        </span>
                     </div>
-                    <p class="text-[11px] text-slate-500 mb-2.5 font-medium leading-snug">
-                        <?= $userErrorsCount > 0
-                            ? 'Revise as questões que você errou na trilha e nos simulados para blindar sua aprovação!'
-                            : 'Nenhum erro pendente ainda! Continue praticando ou faça uma revisão avançada.' ?>
-                    </p>
-                    <a href="lesson.php?id=1&mode=errors" class="w-full py-2 px-3 rounded-2xl font-outfit font-extrabold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-[0_3px_0_0_#9f1239] active:translate-y-0.5 transition-all flex items-center justify-center gap-1.5 no-underline">
-                        <i class="bi bi-arrow-repeat"></i>
-                        <span><?= $userErrorsCount > 0 ? 'REVISAR MEUS ERROS (+60 XP)' : 'TREINO AVANÇADO DE REVISÃO' ?></span>
+
+                    <a id="errorNotebookBtn" href="lesson.php?mode=errors&subject=<?= urlencode($initialSubjectSlug) ?>&skip_theory=1" class="w-full py-2.5 px-3.5 rounded-2xl font-outfit font-bold text-xs <?= $userErrorsCount > 0 ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 pointer-events-none' ?> transition-colors flex items-center justify-between no-underline">
+                        <span id="errorNotebookBtnText"><?= $userErrorsCount > 0 ? "Revisar {$userErrorsCount} erros" : 'Tudo em dia' ?></span>
+                        <i class="bi <?= $userErrorsCount > 0 ? 'bi-arrow-right' : 'bi-check2' ?> text-sm"></i>
                     </a>
+
+                    <details id="errorNotebookOtherTracks" class="mt-2.5 hidden group">
+                        <summary id="errorNotebookOtherSummary" class="list-none cursor-pointer flex items-center justify-between text-[11px] font-semibold text-slate-400 hover:text-slate-600 transition-colors select-none pt-2 border-t border-slate-100">
+                            <span>Outras trilhas</span>
+                            <i class="bi bi-chevron-down text-[10px] transition-transform group-open:rotate-180"></i>
+                        </summary>
+                        <div id="errorNotebookOtherTracksList" class="mt-2 space-y-1"></div>
+                    </details>
                 </div>
             </aside>
         </div>
@@ -304,6 +318,12 @@ require_once __DIR__ . '/includes/header.php';
                 <button type="button" id="btnTheoryStage" class="w-full py-2 px-4 rounded-2xl font-outfit font-bold text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-all flex items-center justify-center gap-2">
                     <i class="bi bi-book-half text-indigo-600 text-sm"></i>
                     Ler Teoria & Conceitos
+                </button>
+
+                <!-- BOTÃO DE TREINO RÁPIDO DE FÓRMULAS (ESTILO DUOLINGO) -->
+                <button type="button" id="btnFormulasStage" style="display: none;" class="w-full py-2 px-4 rounded-2xl font-outfit font-extrabold text-xs bg-violet-50 text-violet-700 hover:bg-violet-100 border border-violet-200 transition-all items-center justify-center gap-2">
+                    <i class="bi bi-calculator-fill text-violet-600 text-sm"></i>
+                    ⚡ Treinar Fórmulas desta Lição
                 </button>
 
                 <!-- BOTÃO DE ARTIGO TODA MATÉRIA -->
@@ -521,6 +541,13 @@ require_once __DIR__ . '/includes/header.php';
                         selector.appendChild(tab);
                     });
 
+                    // ATUALIZAR CARD DO CADERNO DE ERROS PARA A TRILHA SELECIONADA
+                    updateErrorNotebookCard(
+                        data.current_subject || { slug: currentSubject, name: currentSubject },
+                        Number(data.current_subject_errors || 0),
+                        Array.isArray(data.errors_by_subject) ? data.errors_by_subject : []
+                    );
+
                     // RENDERIZAR TRILHA COM SVG MULTI-CAMADAS E COORDENADAS REAIS DO DOM
                     const treeContainer = document.getElementById('roadmapMapTree');
                     treeContainer.innerHTML = '';
@@ -642,6 +669,66 @@ require_once __DIR__ . '/includes/header.php';
                 });
         }
 
+        function updateErrorNotebookCard(subjectObj, pendingCount, errorsBySubject) {
+            const badge = document.getElementById('errorNotebookBadge');
+            const subtitle = document.getElementById('errorNotebookSubtitle');
+            const btn = document.getElementById('errorNotebookBtn');
+            const btnText = document.getElementById('errorNotebookBtnText');
+            const otherBox = document.getElementById('errorNotebookOtherTracks');
+            const otherSummary = document.getElementById('errorNotebookOtherSummary');
+            const otherList = document.getElementById('errorNotebookOtherTracksList');
+
+            const slug = subjectObj.slug || currentSubject;
+            const name = subjectObj.name || 'Trilha';
+
+            if (subtitle) {
+                subtitle.textContent = name;
+            }
+
+            if (badge) {
+                badge.textContent = String(pendingCount);
+                badge.className = pendingCount > 0
+                    ? 'inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-xl text-xs font-outfit font-extrabold shrink-0 bg-rose-50 text-rose-600 border border-rose-200'
+                    : 'inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-xl text-xs font-outfit font-extrabold shrink-0 bg-emerald-50 text-emerald-600 border border-emerald-200';
+            }
+
+            if (btn) {
+                const icon = btn.querySelector('i');
+                if (pendingCount > 0) {
+                    btn.href = `lesson.php?mode=errors&subject=${encodeURIComponent(slug)}&skip_theory=1`;
+                    btn.className = 'w-full py-2.5 px-3.5 rounded-2xl font-outfit font-bold text-xs bg-slate-900 hover:bg-slate-800 text-white transition-colors flex items-center justify-between no-underline';
+                    if (icon) icon.className = 'bi bi-arrow-right text-sm';
+                    if (btnText) btnText.textContent = pendingCount === 1 ? 'Revisar 1 erro' : `Revisar ${pendingCount} erros`;
+                } else {
+                    btn.href = '#';
+                    btn.className = 'w-full py-2.5 px-3.5 rounded-2xl font-outfit font-bold text-xs bg-slate-100 text-slate-400 pointer-events-none transition-colors flex items-center justify-between no-underline';
+                    if (icon) icon.className = 'bi bi-check2 text-sm';
+                    if (btnText) btnText.textContent = 'Tudo em dia';
+                }
+            }
+
+            if (otherBox && otherList) {
+                const others = errorsBySubject.filter(item => item.slug !== slug && Number(item.count) > 0);
+                if (others.length > 0) {
+                    const othersTotal = others.reduce((acc, it) => acc + Number(it.count), 0);
+                    if (otherSummary) {
+                        otherSummary.querySelector('span').textContent = `Outras trilhas (${othersTotal})`;
+                    }
+                    otherList.innerHTML = '';
+                    others.forEach(item => {
+                        const row = document.createElement('a');
+                        row.href = `lesson.php?mode=errors&subject=${encodeURIComponent(item.slug)}&skip_theory=1`;
+                        row.className = 'flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 no-underline transition-colors';
+                        row.innerHTML = `<span class="truncate">${item.name}</span><span class="text-[10px] font-extrabold text-rose-500 ml-2">${item.count}</span>`;
+                        otherList.appendChild(row);
+                    });
+                    otherBox.classList.remove('hidden');
+                } else {
+                    otherBox.classList.add('hidden');
+                }
+            }
+        }
+
         function openStageModalById(lessonId, stageNumber, isBoss) {
             const lesson = (window.LESSONS_MAP || {})[lessonId];
             if (lesson) {
@@ -736,6 +823,20 @@ require_once __DIR__ . '/includes/header.php';
                 if (typeof sounds !== 'undefined') sounds.playClick();
                 openTheoryModal(lesson);
             };
+
+            // Configurar Botão de Treino Rápido de Fórmulas (quando a lição possuir fórmulas)
+            const btnFormulas = document.getElementById('btnFormulasStage');
+            if (btnFormulas) {
+                if (lesson.has_formulas) {
+                    btnFormulas.style.display = 'flex';
+                    btnFormulas.onclick = () => {
+                        if (typeof sounds !== 'undefined') sounds.playClick();
+                        window.location.href = `lesson.php?id=${lesson.id}&mode=formulas&skip_theory=1`;
+                    };
+                } else {
+                    btnFormulas.style.display = 'none';
+                }
+            }
 
             // Configurar Botão do Toda Matéria
             const btnVideo = document.getElementById('btnVideoStage');
@@ -843,4 +944,5 @@ require_once __DIR__ . '/includes/header.php';
 
         document.addEventListener('DOMContentLoaded', () => loadRoadmap(currentSubject));
     </script>
+    <?php if (!empty($showHipoOnboarding)) { require_once __DIR__ . '/includes/onboarding_tutorial.php'; } ?>
     <?php require_once __DIR__ . '/includes/footer.php'; ?>

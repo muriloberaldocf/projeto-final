@@ -18,12 +18,145 @@ if (!isLoggedIn()) {
 $userId = (int)$_SESSION['user_id'];
 $data = json_decode(file_get_contents('php://input'), true);
 
-$lessonId = filter_var($data['lesson_id'] ?? 0, FILTER_VALIDATE_INT);
+$lessonId = filter_var($data['lesson_id'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
 $stage = filter_var($data['stage'] ?? 1, FILTER_VALIDATE_INT);
 $stage = max(1, min(4, (int)$stage));
 $scorePercent = filter_var($data['score_percent'] ?? 0, FILTER_VALIDATE_INT);
 $scorePercent = max(0, min(100, (int)$scorePercent));
 $mode = trim($data['mode'] ?? '');
+$subjectSlug = trim($data['subject'] ?? '');
+
+// FLUXO DEDICADO DO CADERNO DE ERROS POR TRILHA (NÃO ALTERA user_progress)
+if ($mode === 'errors') {
+    $resolvedCount = max(0, (int)($data['resolved_count'] ?? 0));
+    $totalReviewed = max(0, (int)($data['total_reviewed'] ?? 0));
+
+    $stmtSub = $pdo->prepare("SELECT name, slug FROM subjects WHERE slug = ? LIMIT 1");
+    $stmtSub->execute([$subjectSlug !== '' ? $subjectSlug : 'matematica']);
+    $subRow = $stmtSub->fetch(PDO::FETCH_ASSOC);
+    $resolvedSubjectSlug = $subRow['slug'] ?? 'matematica';
+    $resolvedSubjectName = $subRow['name'] ?? 'Trilha';
+
+    // Consultar no banco quantas questões ainda permanecem/voltaram ao Caderno de Erros desta trilha
+    $remainingQuestions = getPendingErrorQuestionsBySubject($pdo, $userId, $resolvedSubjectSlug);
+    $remainingErrorsCount = count($remainingQuestions);
+
+    // Buscar dados atuais do usuário
+    $stmtUser = $pdo->prepare("SELECT xp, level, streak_days FROM users WHERE id = ?");
+    $stmtUser->execute([$userId]);
+    $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
+
+    $oldXp = (int)($user['xp'] ?? 0);
+    $oldLevel = (int)($user['level'] ?? 1);
+    $newStreak = (int)($user['streak_days'] ?? 0);
+
+    // XP justo: +10 XP por questão recuperada + 20 XP bônus ao zerar os erros da trilha
+    $baseXp = $resolvedCount * 10;
+    $accuracyBonus = ($remainingErrorsCount === 0 && $resolvedCount > 0) ? 20 : 0;
+    $xpGained = $baseXp + $accuracyBonus;
+
+    $newXp = $oldXp + $xpGained;
+    $newLevel = max(1, (int)floor($newXp / 100) + 1);
+    $leveledUp = ($newLevel > $oldLevel);
+
+    if ($xpGained > 0) {
+        $stmtUpdate = $pdo->prepare("UPDATE users SET xp = ?, level = ? WHERE id = ?");
+        $stmtUpdate->execute([$newXp, $newLevel, $userId]);
+
+        $newStreak = recordUserActivityStreak($pdo, $userId);
+
+        try {
+            $today = date('Y-m-d');
+            $stmtDaily = $pdo->prepare("
+                INSERT INTO user_daily_activity (user_id, activity_date, xp_earned, lessons_completed)
+                VALUES (?, ?, ?, 0)
+                ON DUPLICATE KEY UPDATE
+                    xp_earned = xp_earned + VALUES(xp_earned)
+            ");
+            $stmtDaily->execute([$userId, $today, $xpGained]);
+        } catch (Exception $e) {
+            // Fallback silencioso
+        }
+    }
+
+    $consecutiveStreak = getConsecutiveCorrectStreak($pdo, $userId);
+
+    echo json_encode([
+        'success' => true,
+        'is_errors_review' => true,
+        'passed' => ($remainingErrorsCount === 0 || $resolvedCount > 0),
+        'subject_slug' => $resolvedSubjectSlug,
+        'subject_name' => $resolvedSubjectName,
+        'resolved_count' => $resolvedCount,
+        'total_reviewed' => $totalReviewed,
+        'remaining_errors_count' => $remainingErrorsCount,
+        'score_percent' => $scorePercent,
+        'xp_gained' => $xpGained,
+        'base_xp' => $baseXp,
+        'accuracy_bonus' => $accuracyBonus,
+        'total_xp' => $newXp,
+        'level' => $newLevel,
+        'leveled_up' => $leveledUp,
+        'streak_days' => $newStreak,
+        'consecutive_streak' => $consecutiveStreak
+    ]);
+    exit;
+}
+
+// FLUXO DEDICADO DO TREINO RÁPIDO DE FÓRMULAS (NÃO ALTERA user_progress)
+if ($mode === 'formulas' || $mode === 'formulas_track') {
+    $resolvedCount = max(0, (int)($data['resolved_count'] ?? 0));
+    $totalReviewed = max(1, (int)($data['total_reviewed'] ?? 1));
+
+    $stmtUser = $pdo->prepare("SELECT xp, level, streak_days FROM users WHERE id = ?");
+    $stmtUser->execute([$userId]);
+    $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
+
+    $oldXp = (int)($user['xp'] ?? 0);
+    $oldLevel = (int)($user['level'] ?? 1);
+    $newStreak = (int)($user['streak_days'] ?? 0);
+
+    $baseXp = $resolvedCount * 10;
+    $accuracyBonus = ($scorePercent === 100 && $resolvedCount > 0) ? 15 : 0;
+    $xpGained = $baseXp + $accuracyBonus;
+
+    $newXp = $oldXp + $xpGained;
+    $newLevel = max(1, (int)floor($newXp / 100) + 1);
+    $leveledUp = ($newLevel > $oldLevel);
+
+    if ($xpGained > 0) {
+        $stmtUpdate = $pdo->prepare("UPDATE users SET xp = ?, level = ? WHERE id = ?");
+        $stmtUpdate->execute([$newXp, $newLevel, $userId]);
+        $newStreak = recordUserActivityStreak($pdo, $userId);
+        try {
+            $today = date('Y-m-d');
+            $stmtDaily = $pdo->prepare("
+                INSERT INTO user_daily_activity (user_id, activity_date, xp_earned, lessons_completed)
+                VALUES (?, ?, ?, 0)
+                ON DUPLICATE KEY UPDATE xp_earned = xp_earned + VALUES(xp_earned)
+            ");
+            $stmtDaily->execute([$userId, $today, $xpGained]);
+        } catch (Exception $e) {}
+    }
+
+    $consecutiveStreak = getConsecutiveCorrectStreak($pdo, $userId);
+
+    echo json_encode([
+        'success' => true,
+        'is_formulas_mode' => true,
+        'passed' => ($scorePercent >= 60),
+        'score_percent' => $scorePercent,
+        'xp_gained' => $xpGained,
+        'base_xp' => $baseXp,
+        'accuracy_bonus' => $accuracyBonus,
+        'total_xp' => $newXp,
+        'level' => $newLevel,
+        'leveled_up' => $leveledUp,
+        'streak_days' => $newStreak,
+        'consecutive_streak' => $consecutiveStreak
+    ]);
+    exit;
+}
 
 if (!$lessonId) {
     echo json_encode(['success' => false, 'message' => 'Dados de lição inválidos']);

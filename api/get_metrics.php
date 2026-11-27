@@ -377,12 +377,26 @@ try {
             'link' => 'redacao.php'
         ];
     } else {
+        $errSummary = getPendingErrorsSummaryBySubject($pdo, $userId);
+        $topErrSubject = null;
+        foreach ($errSummary['by_subject'] as $item) {
+            if ($topErrSubject === null || $item['count'] > $topErrSubject['count']) {
+                $topErrSubject = $item;
+            }
+        }
+        $errLink = $topErrSubject
+            ? ('lesson.php?mode=errors&subject=' . urlencode($topErrSubject['slug']) . '&skip_theory=1')
+            : 'dashboard.php';
+        $errAction = $topErrSubject
+            ? ("Revisar todas as {$topErrSubject['count']} questões pendentes no Caderno de Erros de {$topErrSubject['name']}.")
+            : 'Continuar avançando na Trilha de Estudos — seu Caderno de Erros está zerado!';
+
         $diagnostico['ponto_atencao'] = [
             'tipo' => 'revisao',
-            'nome' => 'Caderno de Erros & Trilha',
+            'nome' => $topErrSubject ? ('Caderno de Erros • ' . $topErrSubject['name']) : 'Caderno de Erros & Trilha',
             'taxa' => $accuracyPercent,
-            'acao' => 'Revisar questões pendentes no Caderno de Erros para manter o ritmo.',
-            'link' => 'lesson.php?id=1&mode=errors'
+            'acao' => $errAction,
+            'link' => $errLink
         ];
     }
 

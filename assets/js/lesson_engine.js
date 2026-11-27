@@ -10,10 +10,13 @@
 // 2. CONTROLADOR PRINCIPAL DA LIÇÃO & DO QUIZ
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
-    const lessonId = window.LESSON_ID;
+    const lessonId = window.LESSON_ID || 0;
     const lessonStage = window.LESSON_STAGE || 1;
     const lessonMode = window.LESSON_MODE || '';
-    if (!lessonId) return;
+    const isErrorsMode = (lessonMode === 'errors');
+    const isFormulasMode = (lessonMode === 'formulas' || lessonMode === 'formulas_track');
+    const isFormulasTrackMode = (lessonMode === 'formulas_track');
+    if (!lessonId && !isErrorsMode && !isFormulasTrackMode) return;
 
     // Estado da Lição
     let questions = [];
@@ -26,6 +29,17 @@ document.addEventListener('DOMContentLoaded', () => {
     let isBossChallenge = (lessonMode === 'boss' || lessonStage === 4);
     let lessonDataCache = null;
     let lessonStartTime = null;
+    let lastSaveAnswerPromise = null;
+
+    // Estado do Construtor de Fórmulas e Mini-Jogos (estilo Duolingo)
+    let isCurrentFormulaQuestion = false;
+    let isCurrentMatchPairs = false;
+    let isCurrentTrueFalse = false;
+    let formulaSlotCount = 0;
+    let formulaSlots = [];
+    let formulaBankTokens = [];
+    let selectedTrueFalse = null;
+    let matchState = null;
 
     function formatLessonDuration(seconds) {
         const sec = Math.max(1, Math.round(seconds));
@@ -58,10 +72,48 @@ document.addEventListener('DOMContentLoaded', () => {
     const explanationBox = document.getElementById('explanationBox');
     const btnContinue = document.getElementById('btnContinue');
 
-    // Carregar Dados da Lição e Questões via API (considerando a etapa 1 a 4)
-    fetch(`api/get_lesson.php?id=${lessonId}&stage=${lessonStage}&mode=${lessonMode}`)
+    // Carregar Dados da Lição e Questões via API (considerando a etapa 1 a 4, Caderno de Erros ou Treino de Fórmulas)
+    const apiUrl = isErrorsMode
+        ? `api/get_lesson.php?mode=errors&subject=${encodeURIComponent(window.SUBJECT_SLUG || 'matematica')}`
+        : (isFormulasTrackMode
+            ? `api/get_lesson.php?mode=formulas_track&subject=${encodeURIComponent(window.SUBJECT_SLUG || 'matematica')}`
+            : `api/get_lesson.php?id=${lessonId}&stage=${lessonStage}&mode=${lessonMode}`);
+
+    fetch(apiUrl)
         .then(res => res.json())
         .then(data => {
+            if (isErrorsMode && data.success && (data.empty_errors || !data.questions || data.questions.length === 0)) {
+                lessonDataCache = data;
+                if (theoryScreen) theoryScreen.style.display = 'none';
+                if (theoryHeaderControls) theoryHeaderControls.style.setProperty('display', 'none', 'important');
+                if (quizHeaderControls) quizHeaderControls.style.setProperty('display', 'flex', 'important');
+                const btnOpenReview = document.getElementById('btnOpenReviewModal');
+                if (btnOpenReview) btnOpenReview.style.display = 'none';
+                if (quizFooter) quizFooter.style.display = 'none';
+                if (quizScreen) {
+                    quizScreen.style.display = 'flex';
+                    const backUrl = `dashboard.php?subject=${encodeURIComponent(data.subject_slug || window.SUBJECT_SLUG || 'matematica')}`;
+                    quizScreen.innerHTML = `
+                        <div class="card card-aprova text-center p-4 p-md-5 my-3 shadow-lg border-2 border-emerald-200 w-100">
+                            <div class="mb-3 d-flex justify-content-center">
+                                <img src="assets/img/mascote_comemorando.png" alt="Caderno Zerado" class="img-fluid" style="width: 130px; height: 130px; object-fit: contain;">
+                            </div>
+                            <div class="mb-2">
+                                <span class="badge bg-success-subtle text-success border border-success fw-bold px-3 py-1.5 fs-6 rounded-pill">
+                                    <i class="bi bi-check-circle-fill me-1"></i> CADERNO DE ERROS ZERADO!
+                                </span>
+                            </div>
+                            <h3 class="fw-bold font-outfit text-dark mb-2">Nenhum erro pendente em ${escapeHtml(data.subject_name || window.SUBJECT_NAME || 'nesta trilha')}!</h3>
+                            <p class="text-secondary small mb-4">Você já dominou todas as questões erradas desta trilha. Continue avançando nos estudos!</p>
+                            <a href="${backUrl}" class="btn btn-aprova-primary py-3 px-4 fw-bold fs-6 shadow">
+                                <i class="bi bi-map me-1"></i> Voltar à Trilha
+                            </a>
+                        </div>
+                    `;
+                }
+                return;
+            }
+
             if (!data.success || !data.questions || data.questions.length === 0) {
                 alert('Não foram encontradas questões para esta etapa.');
                 window.location.href = 'dashboard.php';
@@ -71,8 +123,17 @@ document.addEventListener('DOMContentLoaded', () => {
             lessonDataCache = data;
             questions = data.questions;
 
+            if (isErrorsMode) {
+                const btnOpenReview = document.getElementById('btnOpenReviewModal');
+                if (btnOpenReview) btnOpenReview.style.display = 'none';
+            }
+
             if (modeBadge) {
-                if (data.is_boss_mode) {
+                if (isErrorsMode) {
+                    modeBadge.innerHTML = `<span class="badge bg-danger text-white font-monospace"><i class="bi bi-journal-x me-1"></i> CADERNO DE ERROS • ${escapeHtml((data.subject_name || 'TRILHA').toUpperCase())}</span>`;
+                } else if (isFormulasMode || data.is_formulas_mode) {
+                    modeBadge.innerHTML = `<span class="badge bg-indigo-600 text-white font-monospace" style="background:#6842C2;"><i class="bi bi-calculator-fill me-1"></i> TREINO DE FÓRMULAS</span>`;
+                } else if (data.is_boss_mode) {
                     isBossChallenge = true;
                     modeBadge.innerHTML = `<span class="badge bg-danger text-white font-monospace"><i class="bi bi-shield-lock-fill me-1"></i> ETAPA 4: DESAFIO BOSS</span>`;
                 } else {
@@ -123,9 +184,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             }
 
-            // Se for Boss ou tiver parâmetro skip_theory=1 na URL, vai direto ao quiz
+            // Se for Boss, Caderno de Erros, Treino de Fórmulas ou skip_theory=1, vai direto ao quiz
             const urlParams = new URLSearchParams(window.location.search);
-            if (isBossChallenge || urlParams.get('skip_theory') === '1') {
+            if (isBossChallenge || isErrorsMode || isFormulasMode || urlParams.get('skip_theory') === '1') {
                 startQuiz();
             }
         })
@@ -215,6 +276,14 @@ document.addEventListener('DOMContentLoaded', () => {
         btnCheck.disabled = true;
 
         examTag.textContent = isBossChallenge ? 'CHEFÃO BOSS' : (q.topic_title ? `📚 ${q.topic_title} • ${q.exam_source || 'VESTIBULAR'}` : (q.exam_source || 'VESTIBULAR'));
+
+        if (isErrorsMode && modeBadge) {
+            const subLabel = escapeHtml(((lessonDataCache && lessonDataCache.subject_name) || window.SUBJECT_NAME || 'TRILHA').toUpperCase());
+            const attemptsHtml = (q.wrong_attempts && q.wrong_attempts > 1)
+                ? ` <span class="badge bg-warning text-dark font-monospace ms-1"><i class="bi bi-arrow-repeat me-1"></i>Errou ${q.wrong_attempts}x</span>`
+                : '';
+            modeBadge.innerHTML = `<span class="badge bg-danger text-white font-monospace"><i class="bi bi-journal-x me-1"></i> CADERNO DE ERROS • ${subLabel}</span>${attemptsHtml}`;
+        }
         
         // Extrair imagens markdown (se existirem no question_text) + sanitização de links
         const extractedImages = [];
@@ -285,6 +354,26 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        // RESET DE ESTADOS INTERATIVOS
+        isCurrentFormulaQuestion = (q.question_type === 'formula_builder' && q.formula_data && Array.isArray(q.formula_data.segments));
+        isCurrentMatchPairs = (q.question_type === 'match_pairs' && q.formula_data && Array.isArray(q.formula_data.pairs));
+        isCurrentTrueFalse = (q.question_type === 'true_false' && q.formula_data && typeof q.formula_data.correct_bool !== 'undefined');
+        selectedTrueFalse = null;
+        matchState = null;
+
+        if (isCurrentFormulaQuestion) {
+            renderFormulaBuilder(q.formula_data);
+            return;
+        }
+        if (isCurrentMatchPairs) {
+            renderMatchPairs(q);
+            return;
+        }
+        if (isCurrentTrueFalse) {
+            renderTrueFalse(q);
+            return;
+        }
+
         const options = [
             { letter: 'a', text: q.option_a, key: '1' },
             { letter: 'b', text: q.option_b, key: '2' },
@@ -335,6 +424,337 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ==========================================================================
+    // 4B. CONSTRUTOR DE FÓRMULAS INTERATIVO (ESTILO DUOLINGO)
+    // ==========================================================================
+    function countFormulaSlots(segments) {
+        let count = 0;
+        (segments || []).forEach(seg => {
+            if (seg.type === 'slot') count++;
+            else if (seg.type === 'fraction') {
+                count += countFormulaSlots(seg.num);
+                count += countFormulaSlots(seg.den);
+            }
+        });
+        return count;
+    }
+
+    function formatMathTokenHTML(str) {
+        let s = escapeHtml(str || '');
+        s = s.replace(/\^\(([^)]+)\)/g, '<sup>$1</sup>');
+        s = s.replace(/\^([a-zA-Z0-9+-]+)/g, '<sup>$1</sup>');
+        s = s.replace(/_([a-zA-Z0-9∞áéíóúâêôãõçÁÉÍÓÚ]+)/g, '<sub>$1</sub>');
+        return s;
+    }
+
+    function renderFormulaSegmentsHTML(segments, nextEmptyIdx) {
+        return (segments || []).map(seg => {
+            if (seg.type === 'text') {
+                return `<span class="formula-text-piece">${formatMathTokenHTML(seg.value || '')}</span>`;
+            }
+            if (seg.type === 'slot') {
+                const slotVal = formulaSlots[seg.index];
+                const isFilled = (slotVal !== null && slotVal !== undefined);
+                const isNext = (!isFilled && seg.index === nextEmptyIdx && !isAnswerChecked);
+                const cls = `formula-slot${isFilled ? ' is-filled' : ''}${isNext ? ' is-next' : ''}${isAnswerChecked ? ' is-locked' : ''}`;
+                return `<button type="button" class="${cls}" data-slot-index="${seg.index}" title="${isFilled ? 'Clique para devolver ao banco' : 'Espaço da fórmula'}">${isFilled ? formatMathTokenHTML(slotVal.value) : '?'}</button>`;
+            }
+            if (seg.type === 'fraction') {
+                return `
+                    <span class="formula-fraction">
+                        <span class="formula-frac-num">${renderFormulaSegmentsHTML(seg.num, nextEmptyIdx)}</span>
+                        <span class="formula-frac-den">${renderFormulaSegmentsHTML(seg.den, nextEmptyIdx)}</span>
+                    </span>
+                `;
+            }
+            return '';
+        }).join('');
+    }
+
+    function renderFormulaBuilder(fData) {
+        formulaSlotCount = countFormulaSlots(fData.segments);
+        formulaSlots = Array(formulaSlotCount).fill(null);
+
+        // Embaralhar peças do banco (Fisher-Yates)
+        formulaBankTokens = [...(fData.tokens || [])];
+        for (let i = formulaBankTokens.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [formulaBankTokens[i], formulaBankTokens[j]] = [formulaBankTokens[j], formulaBankTokens[i]];
+        }
+
+        updateFormulaBuilderDOM(fData);
+    }
+
+    function updateFormulaBuilderDOM(fData) {
+        const nextEmptyIdx = formulaSlots.findIndex(v => v === null);
+        const usedTokenIndices = new Set(formulaSlots.filter(Boolean).map(s => s.tokenIdx));
+        const allFilled = (formulaSlotCount > 0 && nextEmptyIdx === -1);
+
+        const legendHtml = fData.legend
+            ? `<div><span class="formula-legend-bar"><i class="bi bi-info-circle-fill"></i> ${formatMathTokenHTML(fData.legend)}</span></div>`
+            : '';
+
+        const bankHtml = formulaBankTokens.map((tok, idx) => {
+            const isUsed = usedTokenIndices.has(idx);
+            return `
+                <button type="button" class="formula-token-chip${isUsed ? ' is-used' : ''}" data-token-idx="${idx}" ${isUsed || isAnswerChecked ? 'disabled' : ''}>
+                    <span class="formula-token-key d-none d-sm-inline-block">${idx + 1}</span>
+                    <span>${formatMathTokenHTML(tok)}</span>
+                </button>
+            `;
+        }).join('');
+
+        optionsContainer.innerHTML = `
+            <div class="formula-builder-wrapper">
+                <div class="formula-board-card">
+                    <div class="formula-equation-line">
+                        ${renderFormulaSegmentsHTML(fData.segments, nextEmptyIdx)}
+                    </div>
+                    ${legendHtml}
+                </div>
+                <div>
+                    <div class="formula-bank-label">
+                        <span><i class="bi bi-grid-3x3-gap-fill me-1 text-indigo-600"></i> Toque nas peças para completar a fórmula</span>
+                        ${!isAnswerChecked && formulaSlots.some(Boolean) ? '<button type="button" id="btnClearFormula" class="btn btn-sm btn-link text-decoration-none p-0 fw-bold text-secondary" style="font-size:11px;"><i class="bi bi-arrow-counterclockwise"></i> Limpar</button>' : ''}
+                    </div>
+                    <div class="formula-token-bank">${bankHtml}</div>
+                </div>
+            </div>
+        `;
+
+        // Eventos dos chips do banco
+        optionsContainer.querySelectorAll('.formula-token-chip:not(.is-used)').forEach(chip => {
+            chip.addEventListener('click', () => {
+                if (isAnswerChecked) return;
+                const tokIdx = parseInt(chip.dataset.tokenIdx, 10);
+                pickFormulaToken(tokIdx, fData);
+            });
+        });
+
+        // Eventos dos slots preenchidos (devolver ao banco)
+        optionsContainer.querySelectorAll('.formula-slot.is-filled').forEach(slotEl => {
+            slotEl.addEventListener('click', () => {
+                if (isAnswerChecked) return;
+                const slotIdx = parseInt(slotEl.dataset.slotIndex, 10);
+                removeFormulaSlot(slotIdx, fData);
+            });
+        });
+
+        const btnClear = document.getElementById('btnClearFormula');
+        if (btnClear) {
+            btnClear.addEventListener('click', () => {
+                if (isAnswerChecked) return;
+                if (typeof sounds !== 'undefined') sounds.playClick();
+                formulaSlots = Array(formulaSlotCount).fill(null);
+                updateFormulaBuilderDOM(fData);
+            });
+        }
+
+        btnCheck.disabled = !allFilled;
+    }
+
+    function pickFormulaToken(tokIdx, fData) {
+        if (isAnswerChecked) return;
+        const emptyIdx = formulaSlots.findIndex(v => v === null);
+        if (emptyIdx === -1) return;
+        if (formulaSlots.some(s => s && s.tokenIdx === tokIdx)) return;
+
+        if (typeof sounds !== 'undefined') sounds.playClick();
+        formulaSlots[emptyIdx] = { tokenIdx: tokIdx, value: formulaBankTokens[tokIdx] };
+        updateFormulaBuilderDOM(fData);
+    }
+
+    function removeFormulaSlot(slotIdx, fData) {
+        if (isAnswerChecked) return;
+        if (!formulaSlots[slotIdx]) return;
+        if (typeof sounds !== 'undefined') sounds.playClick();
+        formulaSlots[slotIdx] = null;
+        updateFormulaBuilderDOM(fData);
+    }
+
+    // ==========================================================================
+    // 4C. MINI-JOGO: COMBINAR PARES (MATCH PAIRS) & VERDADEIRO/FALSO
+    // ==========================================================================
+    function renderMatchPairs(q) {
+        const pairs = q.formula_data.pairs || [];
+        const leftItems = pairs.map((p, idx) => ({ id: idx, text: p.left }));
+        const rightItems = pairs.map((p, idx) => ({ id: idx, text: p.right }));
+
+        // Embaralhar ambas as colunas
+        for (let i = leftItems.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [leftItems[i], leftItems[j]] = [leftItems[j], leftItems[i]];
+        }
+        for (let i = rightItems.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [rightItems[i], rightItems[j]] = [rightItems[j], rightItems[i]];
+        }
+
+        matchState = {
+            leftItems,
+            rightItems,
+            selectedLeft: null,
+            selectedRight: null,
+            matchedIds: new Set(),
+            mistakes: 0,
+            totalPairs: pairs.length
+        };
+
+        btnCheck.disabled = true;
+        updateMatchPairsDOM(q);
+    }
+
+    function updateMatchPairsDOM(q) {
+        if (!matchState) return;
+        const leftHtml = matchState.leftItems.map((item, idx) => {
+            const matched = matchState.matchedIds.has(item.id);
+            const selected = (matchState.selectedLeft === item.id);
+            return `
+                <button type="button" class="match-card${matched ? ' is-matched' : ''}${selected ? ' is-selected' : ''}" data-side="left" data-pair-id="${item.id}" ${matched || isAnswerChecked ? 'disabled' : ''}>
+                    <span class="formula-token-key d-none d-sm-inline-block">${idx + 1}</span>
+                    <span>${escapeHtml(item.text)}</span>
+                </button>
+            `;
+        }).join('');
+
+        const rightHtml = matchState.rightItems.map((item, idx) => {
+            const matched = matchState.matchedIds.has(item.id);
+            const selected = (matchState.selectedRight === item.id);
+            return `
+                <button type="button" class="match-card${matched ? ' is-matched' : ''}${selected ? ' is-selected' : ''}" data-side="right" data-pair-id="${item.id}" ${matched || isAnswerChecked ? 'disabled' : ''}>
+                    <span class="formula-token-key d-none d-sm-inline-block">${idx + 5}</span>
+                    <span>${escapeHtml(item.text)}</span>
+                </button>
+            `;
+        }).join('');
+
+        optionsContainer.innerHTML = `
+            <div class="mb-2 d-flex align-items-center justify-content-between small text-muted fw-bold">
+                <span><i class="bi bi-link-45deg text-indigo-600 me-1"></i> Combine os ${matchState.totalPairs} pares (${matchState.matchedIds.size}/${matchState.totalPairs})</span>
+                <span class="${matchState.mistakes > 1 ? 'text-danger' : 'text-secondary'}">Deslizes: ${matchState.mistakes}</span>
+            </div>
+            <div class="match-pairs-grid">
+                <div class="match-col">${leftHtml}</div>
+                <div class="match-col">${rightHtml}</div>
+            </div>
+        `;
+
+        optionsContainer.querySelectorAll('.match-card:not(.is-matched)').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (isAnswerChecked || !matchState) return;
+                const side = btn.dataset.side;
+                const pairId = parseInt(btn.dataset.pairId, 10);
+                handleMatchSelection(side, pairId, q);
+            });
+        });
+    }
+
+    function handleMatchSelection(side, pairId, q) {
+        if (!matchState || isAnswerChecked || matchState.matchedIds.has(pairId)) return;
+        if (typeof sounds !== 'undefined') sounds.playClick();
+
+        if (side === 'left') {
+            matchState.selectedLeft = (matchState.selectedLeft === pairId) ? null : pairId;
+        } else {
+            matchState.selectedRight = (matchState.selectedRight === pairId) ? null : pairId;
+        }
+
+        if (matchState.selectedLeft !== null && matchState.selectedRight !== null) {
+            if (matchState.selectedLeft === matchState.selectedRight) {
+                matchState.matchedIds.add(matchState.selectedLeft);
+                matchState.selectedLeft = null;
+                matchState.selectedRight = null;
+                if (typeof sounds !== 'undefined') sounds.playCorrect();
+                updateMatchPairsDOM(q);
+
+                if (matchState.matchedIds.size === matchState.totalPairs) {
+                    finalizeMatchPairs(q);
+                }
+            } else {
+                matchState.mistakes++;
+                if (typeof sounds !== 'undefined') sounds.playError();
+                const badL = optionsContainer.querySelector(`.match-card[data-side="left"][data-pair-id="${matchState.selectedLeft}"]`);
+                const badR = optionsContainer.querySelector(`.match-card[data-side="right"][data-pair-id="${matchState.selectedRight}"]`);
+                if (badL) badL.classList.add('is-wrong-flash');
+                if (badR) badR.classList.add('is-wrong-flash');
+                matchState.selectedLeft = null;
+                matchState.selectedRight = null;
+                setTimeout(() => updateMatchPairsDOM(q), 380);
+            }
+        } else {
+            updateMatchPairsDOM(q);
+        }
+    }
+
+    function finalizeMatchPairs(q) {
+        if (isAnswerChecked || !matchState) return;
+        isAnswerChecked = true;
+        const isCorrect = (matchState.mistakes <= 1);
+
+        if (isCorrect) {
+            currentStreakCount++;
+            if (currentStreakCount > maxStreakInSession) maxStreakInSession = currentStreakCount;
+            correctAnswersCount++;
+        } else {
+            currentStreakCount = 0;
+        }
+
+        lastSaveAnswerPromise = fetch('api/save_answer.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                question_id: q.id,
+                all_matched: true,
+                mistakes_count: matchState.mistakes
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data && data.combo_milestone) showComboMilestoneToast(data.combo_milestone);
+        })
+        .catch(err => console.error(err));
+
+        feedbackDrawer.className = isCorrect ? 'feedback-drawer show success' : 'feedback-drawer show error';
+        feedbackTitle.innerHTML = isCorrect
+            ? `<div class="d-flex align-items-center gap-2"><i class="bi bi-check-circle-fill fs-2 text-success"></i><span class="text-success fw-bold font-outfit fs-4">Pares Combinados com Maestria!</span></div>`
+            : `<div class="d-flex align-items-center gap-2"><i class="bi bi-exclamation-circle-fill fs-2 text-danger"></i><span class="text-danger fw-bold font-outfit fs-4">Concluído com ${matchState.mistakes} deslizes — vale revisar!</span></div>`;
+        explanationBox.innerHTML = `
+            <div class="exp-step-card ${isCorrect ? 'exp-step-conclusion' : 'exp-step-mistake'}">
+                <div class="exp-step-card-header"><span class="exp-step-badge">🔗 Síntese dos Pares</span></div>
+                <div class="exp-step-content">${escapeHtml(q.explanation_text || '')}</div>
+            </div>
+        `;
+    }
+
+    function renderTrueFalse(q) {
+        selectedTrueFalse = null;
+        btnCheck.disabled = true;
+        optionsContainer.innerHTML = `
+            <div class="tf-buttons-grid">
+                <button type="button" class="tf-choice-btn text-emerald-700" data-tf="true">
+                    <i class="bi bi-check-circle-fill fs-2 text-success"></i>
+                    <span>VERDADEIRO</span>
+                    <span class="small text-muted fw-semibold" style="font-size: 11px;">Tecla V ou 1</span>
+                </button>
+                <button type="button" class="tf-choice-btn text-rose-700" data-tf="false">
+                    <i class="bi bi-x-circle-fill fs-2 text-danger"></i>
+                    <span>FALSO (PEGADINHA!)</span>
+                    <span class="small text-muted fw-semibold" style="font-size: 11px;">Tecla F ou 2</span>
+                </button>
+            </div>
+        `;
+        optionsContainer.querySelectorAll('.tf-choice-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (isAnswerChecked) return;
+                if (typeof sounds !== 'undefined') sounds.playClick();
+                selectedTrueFalse = (btn.dataset.tf === 'true');
+                optionsContainer.querySelectorAll('.tf-choice-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                btnCheck.disabled = false;
+            });
+        });
+    }
+
     // Selecionar Alternativa
     function selectOption(letter) {
         if (isAnswerChecked) return;
@@ -376,6 +796,65 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        if (isCurrentFormulaQuestion) {
+            const currentQ = questions[currentIndex];
+            const fData = currentQ ? currentQ.formula_data : null;
+            if (fData) {
+                if (e.key === 'Backspace') {
+                    e.preventDefault();
+                    for (let i = formulaSlots.length - 1; i >= 0; i--) {
+                        if (formulaSlots[i] !== null) {
+                            removeFormulaSlot(i, fData);
+                            break;
+                        }
+                    }
+                    return;
+                }
+                const numKey = parseInt(e.key, 10);
+                if (!isNaN(numKey) && numKey >= 1 && numKey <= formulaBankTokens.length) {
+                    pickFormulaToken(numKey - 1, fData);
+                    return;
+                }
+                if (e.key === 'Enter' && btnCheck && !btnCheck.disabled) {
+                    checkAnswer();
+                    return;
+                }
+            }
+            return;
+        }
+
+        if (isCurrentTrueFalse) {
+            const k = e.key.toLowerCase();
+            if (k === 'v' || k === '1') {
+                const btn = optionsContainer.querySelector('.tf-choice-btn[data-tf="true"]');
+                if (btn) btn.click();
+                return;
+            }
+            if (k === 'f' || k === '2') {
+                const btn = optionsContainer.querySelector('.tf-choice-btn[data-tf="false"]');
+                if (btn) btn.click();
+                return;
+            }
+            if (e.key === 'Enter' && btnCheck && !btnCheck.disabled) {
+                checkAnswer();
+                return;
+            }
+            return;
+        }
+
+        if (isCurrentMatchPairs && matchState) {
+            const numKey = parseInt(e.key, 10);
+            if (!isNaN(numKey) && numKey >= 1 && numKey <= 8) {
+                const currentQ = questions[currentIndex];
+                if (numKey <= 4 && matchState.leftItems[numKey - 1]) {
+                    handleMatchSelection('left', matchState.leftItems[numKey - 1].id, currentQ);
+                } else if (numKey >= 5 && matchState.rightItems[numKey - 5]) {
+                    handleMatchSelection('right', matchState.rightItems[numKey - 5].id, currentQ);
+                }
+            }
+            return;
+        }
+
         const keyMap = {
             '1': 'a', 'a': 'a', 'A': 'a',
             '2': 'b', 'b': 'b', 'B': 'b',
@@ -393,10 +872,154 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Verificação de Resposta
     function checkAnswer() {
-        if (!selectedOption || isAnswerChecked) return;
-        isAnswerChecked = true;
+        if (isAnswerChecked) return;
 
         const currentQ = questions[currentIndex];
+
+        // FLUXO DE VERIFICAÇÃO DO CONSTRUTOR DE FÓRMULAS
+        if (isCurrentFormulaQuestion && currentQ && currentQ.formula_data) {
+            if (formulaSlots.some(s => s === null)) return;
+            isAnswerChecked = true;
+
+            const fData = currentQ.formula_data;
+            const chosenTokens = formulaSlots.map(s => String(s.value).trim());
+            const acceptedList = Array.isArray(fData.accepted_answers) ? fData.accepted_answers : [];
+
+            const isCorrect = acceptedList.some(acc =>
+                Array.isArray(acc) &&
+                acc.length === chosenTokens.length &&
+                acc.every((val, idx) => String(val).trim() === chosenTokens[idx])
+            );
+
+            if (isCorrect) {
+                currentStreakCount++;
+                if (currentStreakCount > maxStreakInSession) maxStreakInSession = currentStreakCount;
+                correctAnswersCount++;
+            } else {
+                currentStreakCount = 0;
+            }
+
+            // Colorir slots como corretos/errados e travar banco
+            optionsContainer.querySelectorAll('.formula-slot').forEach(slotEl => {
+                slotEl.classList.add('is-locked', isCorrect ? 'is-correct' : 'is-wrong');
+            });
+            optionsContainer.querySelectorAll('.formula-token-chip').forEach(chip => {
+                chip.disabled = true;
+            });
+            const btnClear = document.getElementById('btnClearFormula');
+            if (btnClear) btnClear.style.display = 'none';
+            btnCheck.disabled = true;
+
+            lastSaveAnswerPromise = fetch('api/save_answer.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question_id: currentQ.id,
+                    chosen_tokens: chosenTokens
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data && data.combo_milestone) {
+                    showComboMilestoneToast(data.combo_milestone);
+                }
+            })
+            .catch(err => console.error(err));
+
+            const displayFormula = fData.display_formula || '';
+            const explanation = currentQ.explanation_text || '';
+
+            if (isCorrect) {
+                if (typeof sounds !== 'undefined') sounds.playCorrect();
+                feedbackDrawer.className = 'feedback-drawer show success';
+                const errClearedBadge = isErrorsMode
+                    ? `<span class="badge bg-success text-white rounded-pill ms-2" style="font-size: 11px;"><i class="bi bi-check2-all me-1"></i>Saiu do Caderno de Erros!</span>`
+                    : '';
+                feedbackTitle.innerHTML = `<div class="d-flex align-items-center flex-wrap gap-2"><i class="bi bi-check-circle-fill fs-2 text-success"></i><span class="text-success fw-bold font-outfit fs-4">Fórmula Perfeita!</span>${errClearedBadge}</div>`;
+                explanationBox.innerHTML = `
+                    <div class="exp-step-card exp-step-conclusion">
+                        <div class="exp-step-card-header"><span class="exp-step-badge">🧮 Fórmula Dominada: ${formatMathTokenHTML(displayFormula)}</span></div>
+                        <div class="exp-step-content">${formatMathTokenHTML(explanation)}</div>
+                    </div>
+                `;
+            } else {
+                if (typeof sounds !== 'undefined') sounds.playError();
+                feedbackDrawer.className = 'feedback-drawer show error';
+                const errReturnBadge = isErrorsMode
+                    ? `<span class="badge bg-danger text-white rounded-pill ms-2" style="font-size: 11px;"><i class="bi bi-arrow-repeat me-1"></i>Voltou para o Caderno de Erros</span>`
+                    : '';
+                feedbackTitle.innerHTML = `<div class="d-flex align-items-center flex-wrap gap-2"><i class="bi bi-x-circle-fill fs-2 text-danger"></i><span class="text-danger fw-bold font-outfit fs-4">Ops! Revise a Fórmula</span>${errReturnBadge}</div>`;
+                explanationBox.innerHTML = `
+                    <div class="exp-step-card exp-step-mistake">
+                        <div class="exp-step-card-header"><span class="exp-step-badge"><i class="bi bi-lightbulb-fill"></i> Fórmula Correta</span></div>
+                        <div class="exp-step-content">
+                            <div class="fs-5 fw-extrabold font-outfit text-success mb-2">${formatMathTokenHTML(displayFormula)}</div>
+                            <div>${formatMathTokenHTML(explanation)}</div>
+                        </div>
+                    </div>
+                `;
+            }
+            return;
+        }
+
+        // FLUXO DE VERIFICAÇÃO: VERDADEIRO OU FALSO
+        if (isCurrentTrueFalse && currentQ && currentQ.formula_data) {
+            if (selectedTrueFalse === null) return;
+            isAnswerChecked = true;
+            btnCheck.disabled = true;
+
+            const correctBool = Boolean(currentQ.formula_data.correct_bool);
+            const isCorrect = (selectedTrueFalse === correctBool);
+
+            if (isCorrect) {
+                currentStreakCount++;
+                if (currentStreakCount > maxStreakInSession) maxStreakInSession = currentStreakCount;
+                correctAnswersCount++;
+            } else {
+                currentStreakCount = 0;
+            }
+
+            optionsContainer.querySelectorAll('.tf-choice-btn').forEach(btn => {
+                btn.disabled = true;
+                const val = (btn.dataset.tf === 'true');
+                if (val === correctBool) btn.classList.add('is-correct');
+                else if (val === selectedTrueFalse && !isCorrect) btn.classList.add('is-wrong');
+            });
+
+            lastSaveAnswerPromise = fetch('api/save_answer.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question_id: currentQ.id,
+                    chosen_bool: selectedTrueFalse
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data && data.combo_milestone) showComboMilestoneToast(data.combo_milestone);
+            })
+            .catch(err => console.error(err));
+
+            if (isCorrect) {
+                if (typeof sounds !== 'undefined') sounds.playCorrect();
+                feedbackDrawer.className = 'feedback-drawer show success';
+                feedbackTitle.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="bi bi-check-circle-fill fs-2 text-success"></i><span class="text-success fw-bold font-outfit fs-4">Mandou bem! Não caiu na pegadinha!</span></div>`;
+            } else {
+                if (typeof sounds !== 'undefined') sounds.playError();
+                feedbackDrawer.className = 'feedback-drawer show error';
+                feedbackTitle.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="bi bi-x-circle-fill fs-2 text-danger"></i><span class="text-danger fw-bold font-outfit fs-4">Opa! A afirmação é ${correctBool ? 'VERDADEIRA' : 'FALSA'}!</span></div>`;
+            }
+            explanationBox.innerHTML = `
+                <div class="exp-step-card ${isCorrect ? 'exp-step-conclusion' : 'exp-step-mistake'}">
+                    <div class="exp-step-card-header"><span class="exp-step-badge">⚡ Explicação Direta</span></div>
+                    <div class="exp-step-content">${escapeHtml(currentQ.explanation_text || '')}</div>
+                </div>
+            `;
+            return;
+        }
+
+        if (!selectedOption) return;
+        isAnswerChecked = true;
         const isCorrect = (selectedOption === currentQ.correct_option.toLowerCase());
 
         if (isCorrect) {
@@ -408,7 +1031,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentStreakCount = 0;
         }
 
-        fetch('api/save_answer.php', {
+        lastSaveAnswerPromise = fetch('api/save_answer.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -709,7 +1332,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof sounds !== 'undefined') sounds.playCorrect();
             correctAnswersCount++;
             feedbackDrawer.className = 'feedback-drawer show success';
-            feedbackTitle.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="bi bi-check-circle-fill fs-2 text-success"></i><span class="text-success fw-bold font-outfit fs-4">Excelente! Resposta Correta!</span></div>`;
+            const errClearedBadge = isErrorsMode
+                ? `<span class="badge bg-success text-white rounded-pill ms-2" style="font-size: 11px;"><i class="bi bi-check2-all me-1"></i>Saiu do Caderno de Erros!</span>`
+                : '';
+            feedbackTitle.innerHTML = `<div class="d-flex align-items-center flex-wrap gap-2"><i class="bi bi-check-circle-fill fs-2 text-success"></i><span class="text-success fw-bold font-outfit fs-4">Excelente! Resposta Correta!</span>${errClearedBadge}</div>`;
 
             if (hideResolution) {
                 explanationBox.innerHTML = `<em class="text-muted"><i class="bi bi-shield-lock-fill text-danger me-1"></i> Desafio Boss: A resolução detalhada fica oculta para manter o desafio!</em>`;
@@ -719,7 +1345,10 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             if (typeof sounds !== 'undefined') sounds.playError();
             feedbackDrawer.className = 'feedback-drawer show error';
-            feedbackTitle.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="bi bi-x-circle-fill fs-2 text-danger"></i><span class="text-danger fw-bold font-outfit fs-4">Resposta Incorreta (Gabarito: Opção ${currentQ.correct_option.toUpperCase()})</span></div>`;
+            const errReturnBadge = isErrorsMode
+                ? `<span class="badge bg-danger text-white rounded-pill ms-2" style="font-size: 11px;"><i class="bi bi-arrow-repeat me-1"></i>Voltou para o Caderno de Erros</span>`
+                : '';
+            feedbackTitle.innerHTML = `<div class="d-flex align-items-center flex-wrap gap-2"><i class="bi bi-x-circle-fill fs-2 text-danger"></i><span class="text-danger fw-bold font-outfit fs-4">Resposta Incorreta (Gabarito: Opção ${currentQ.correct_option.toUpperCase()})</span>${errReturnBadge}</div>`;
 
             if (hideResolution) {
                 explanationBox.innerHTML = `<em class="text-muted"><i class="bi bi-shield-lock-fill text-danger me-1"></i> Desafio Boss: A resolução detalhada fica oculta para manter o desafio!</em>`;
@@ -744,7 +1373,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================================================
     // 5. CONCLUSÃO DA LIÇÃO COM RECOMPENSAS & LEVEL UP
     // ==========================================================================
-    function finishLesson() {
+    async function finishLesson() {
         const scorePercent = Math.round((correctAnswersCount / questions.length) * 100);
 
         if (feedbackDrawer) {
@@ -756,6 +1385,11 @@ document.addEventListener('DOMContentLoaded', () => {
             footer.style.display = 'none';
         }
 
+        // Garante que a última resposta já foi persistida antes de consultar o saldo do Caderno de Erros
+        if (lastSaveAnswerPromise) {
+            try { await lastSaveAnswerPromise; } catch (e) {}
+        }
+
         fetch('api/submit_lesson.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -763,7 +1397,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 lesson_id: lessonId,
                 stage: lessonStage,
                 score_percent: scorePercent,
-                mode: lessonMode
+                mode: lessonMode,
+                subject: window.SUBJECT_SLUG || '',
+                resolved_count: correctAnswersCount,
+                total_reviewed: questions.length
             })
         })
         .then(res => res.json())
@@ -778,6 +1415,110 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tempo total gasto na lição
             const elapsedSecs = lessonStartTime ? Math.max(1, Math.round((Date.now() - lessonStartTime) / 1000)) : 0;
             const formattedTime = formatLessonDuration(elapsedSecs);
+
+            // TELA FINAL DEDICADA DO CADERNO DE ERROS POR TRILHA
+            if (isErrorsMode || res.is_errors_review) {
+                const remaining = (res.remaining_errors_count !== undefined)
+                    ? Number(res.remaining_errors_count)
+                    : Math.max(0, questions.length - correctAnswersCount);
+                const subjectName = res.subject_name || (lessonDataCache && lessonDataCache.subject_name) || window.SUBJECT_NAME || 'Trilha';
+                const subjectSlug = res.subject_slug || window.SUBJECT_SLUG || 'matematica';
+                const retryErrorsUrl = `lesson.php?mode=errors&subject=${encodeURIComponent(subjectSlug)}&skip_theory=1`;
+                const allCleared = (remaining === 0);
+
+                if (allCleared) {
+                    if (typeof sounds !== 'undefined') sounds.playComplete();
+                } else if (correctAnswersCount > 0) {
+                    if (typeof sounds !== 'undefined') sounds.playComplete();
+                } else {
+                    if (typeof sounds !== 'undefined') sounds.playError();
+                }
+
+                const errMascotImg = allCleared
+                    ? 'assets/img/mascote_comemorando.png'
+                    : (correctAnswersCount > 0 ? 'assets/img/mascote_positivo.png' : 'assets/img/mascote_emburrado.png');
+
+                let errLevelUpHtml = '';
+                if (res.leveled_up) {
+                    errLevelUpHtml = `
+                        <div class="alert alert-warning border-warning shadow-sm rounded-4 py-3 mb-4 text-center">
+                            <i class="bi bi-stars text-warning fs-3 d-block mb-1"></i>
+                            <h4 class="fw-bold text-dark mb-0 font-outfit">SUBIU DE NÍVEL!</h4>
+                            <span class="badge bg-warning text-dark font-monospace mt-1 px-3 py-1 fs-6">NÍVEL ${res.level} CONQUISTADO</span>
+                        </div>
+                    `;
+                }
+
+                body.innerHTML = `
+                    ${errLevelUpHtml}
+                    <div class="card card-aprova text-center p-4 p-md-5 my-3 shadow-lg border-2 ${allCleared ? 'border-emerald-200' : 'border-rose-200'}">
+                        <div class="mb-3 d-flex justify-content-center">
+                            <img src="${errMascotImg}" alt="Mascote HipoGabarito" class="img-fluid drop-shadow" style="width: 140px; height: 140px; object-fit: contain;">
+                        </div>
+                        <div class="mb-2">
+                            <span class="badge ${allCleared ? 'bg-success-subtle text-success border border-success' : 'bg-danger-subtle text-danger border border-danger'} fw-bold px-3 py-1.5 fs-6 rounded-pill">
+                                <i class="bi ${allCleared ? 'bi-check-circle-fill' : 'bi-journal-x'} me-1"></i>
+                                ${allCleared ? `CADERNO DE ${escapeHtml(subjectName.toUpperCase())} ZERADO!` : `REVISÃO CONCLUÍDA • ${remaining} ${remaining === 1 ? 'VOLTOU' : 'VOLTARAM'} AO CADERNO`}
+                            </span>
+                        </div>
+                        <h3 class="fw-bold font-outfit text-dark mb-1">
+                            ${allCleared ? 'Parabéns! Todos os erros foram dominados!' : 'Rodada do Caderno de Erros finalizada!'}
+                        </h3>
+                        <p class="text-secondary small mb-4">
+                            ${allCleared
+                                ? `Você acertou todas as questões pendentes da trilha de <strong>${escapeHtml(subjectName)}</strong> e zerou o seu Caderno de Erros!`
+                                : `Você dominou <strong>${correctAnswersCount}</strong> ${correctAnswersCount === 1 ? 'questão' : 'questões'} (removidas do caderno). As <strong>${remaining}</strong> que você continuou errando voltaram para o Caderno de Erros de <strong>${escapeHtml(subjectName)}</strong>.`}
+                        </p>
+
+                        <div class="row g-2 g-sm-3 mb-4">
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 bg-emerald-50 border-2 border-emerald-200 rounded-3 text-center h-100 d-flex flex-column justify-content-center">
+                                    <span class="d-block text-emerald-700 font-outfit fw-bold text-xs uppercase"><i class="bi bi-check-circle-fill me-1"></i>Dominadas</span>
+                                    <span class="fs-4 fw-extrabold text-emerald-600 font-outfit">${correctAnswersCount}</span>
+                                    <span class="d-block text-muted" style="font-size: 10px;">Saíram do caderno</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 bg-rose-50 border-2 border-rose-200 rounded-3 text-center h-100 d-flex flex-column justify-content-center">
+                                    <span class="d-block text-danger font-outfit fw-bold text-xs uppercase"><i class="bi bi-arrow-repeat me-1"></i>Pendentes</span>
+                                    <span class="fs-4 fw-extrabold text-danger font-outfit">${remaining}</span>
+                                    <span class="d-block text-muted" style="font-size: 10px;">Voltaram ao caderno</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 bg-indigo-50 border-2 border-indigo-200 rounded-3 text-center h-100 d-flex flex-column justify-content-center">
+                                    <span class="d-block text-indigo-600 font-outfit fw-bold text-xs uppercase"><i class="bi bi-lightning-charge-fill me-1"></i>XP Ganho</span>
+                                    <span class="fs-4 fw-extrabold text-indigo-700 font-outfit">+${res.xp_gained || 0}</span>
+                                    <span class="d-block text-muted" style="font-size: 10px;">Revisão de erros</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 bg-sky-50 border-2 border-sky-200 rounded-3 text-center h-100 d-flex flex-column justify-content-center">
+                                    <span class="d-block text-sky-700 font-outfit fw-bold text-xs uppercase"><i class="bi bi-stopwatch-fill me-1"></i>Tempo</span>
+                                    <span class="fs-4 fw-extrabold text-sky-700 font-outfit">${formattedTime}</span>
+                                    <span class="d-block text-muted" style="font-size: 10px;">Duração da sessão</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-column flex-sm-row gap-2">
+                            ${!allCleared ? `
+                                <button type="button" onclick="window.location.href='${retryErrorsUrl}'" class="btn btn-aprova-primary py-3 fw-bold flex-fill fs-6 shadow">
+                                    <i class="bi bi-arrow-repeat me-1"></i> Refazer ${remaining === 1 ? 'a 1 que voltou' : `as ${remaining} que voltaram`}
+                                </button>
+                                <button type="button" onclick="window.location.href='${redirectUrl}'" class="btn btn-light border py-3 fw-bold flex-fill fs-6 text-secondary">
+                                    <i class="bi bi-map me-1"></i> Voltar à Trilha
+                                </button>
+                            ` : `
+                                <button type="button" onclick="window.location.href='${redirectUrl}'" class="btn btn-aprova-primary py-3 fw-bold w-100 fs-6 shadow">
+                                    <i class="bi bi-map me-1"></i> CONCLUIR & VOLTAR À TRILHA
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                `;
+                return;
+            }
 
             // Mascote Dinâmico conforme scorePercent e aprovação
             let mascotImg = 'assets/img/mascote_positivo.png';

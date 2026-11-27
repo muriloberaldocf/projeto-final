@@ -93,6 +93,24 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
+                <!-- ESCUDO DE OFENSIVA (STREAK FREEZE) -->
+                <div id="streakFreezeCard" class="bg-gradient-to-r from-sky-50 to-indigo-50 dark:from-sky-950/60 dark:to-indigo-950/60 rounded-3xl border-2 border-sky-200 dark:border-sky-800 p-5 shadow-[0_3px_0_0_#bae6fd] dark:shadow-none flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-2xl bg-sky-500 text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
+                            <i class="bi bi-snow2"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 mb-0.5">
+                                <h3 class="font-outfit font-extrabold text-base text-slate-900 dark:text-white mb-0">Escudo de Ofensiva (Streak Freeze)</h3>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-sky-100 dark:bg-sky-900/70 text-sky-700 dark:text-sky-200 border border-sky-300 dark:border-sky-700"><?= (int)($userStreakFreezes ?? 0) ?> / 2 ativos</span>
+                            </div>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 font-medium mb-0">
+                                Se você faltar 1 dia de estudos, um escudo congela e protege sua ofensiva automaticamente! Você ganha <strong>+1 escudo</strong> a cada 5 dias consecutivos (máximo 2).
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- LOJA DE TÍTULOS & INSÍGNIAS POR XP -->
                 <div class="bg-white rounded-3xl border-2 border-slate-200 p-5 shadow-[0_3px_0_0_#e2e8f0]">
                     <div class="mb-4">
@@ -180,7 +198,7 @@ require_once __DIR__ . '/includes/header.php';
                             <i class="bi bi-trophy-fill text-amber-500"></i> <?= count($myAchIds) ?> / <?= count($achievements) ?>
                         </span>
                     </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
                         <?php foreach ($achievements as $ach): ?>
                             <?php 
                                 $unlocked = in_array($ach['id'], $myAchIds); 
@@ -310,7 +328,7 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
 
                 <div id="urlPreviewBox" class="hidden text-center p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                    <img id="urlPreviewImg" src="" class="w-20 h-20 rounded-full border-2 border-indigo-600 object-cover mx-auto mb-1" onerror="handleUrlError()">
+                    <img id="urlPreviewImg" class="w-20 h-20 rounded-full border-2 border-indigo-600 object-cover mx-auto mb-1" onerror="window.handleUrlError && handleUrlError()">
                     <span id="urlPreviewStatus" class="text-[11px] font-bold text-emerald-600">Pré-visualização bem-sucedida!</span>
                 </div>
 

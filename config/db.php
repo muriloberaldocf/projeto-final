@@ -46,6 +46,7 @@ $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES   => false,
+    PDO::ATTR_TIMEOUT            => 5,
 ];
 
 try {
@@ -224,23 +225,42 @@ function isLoggedIn() {
  */
 function syncUserStreak($pdo, $userId) {
     if (!$userId) {
-        return ['streak_days' => 0, 'is_active_today' => false];
+        return ['streak_days' => 0, 'is_active_today' => false, 'streak_freezes' => 0, 'freeze_saved_yesterday' => false];
     }
 
-    $stmt = $pdo->prepare("SELECT streak_days, last_active_date FROM users WHERE id = ?");
-    $stmt->execute([$userId]);
-    $user = $stmt->fetch();
+    try {
+        $stmt = $pdo->prepare("SELECT streak_days, last_active_date, streak_freezes, last_freeze_used_date FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+    } catch (Exception $e) {
+        $stmt = $pdo->prepare("SELECT streak_days, last_active_date FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+    }
     if (!$user) {
-        return ['streak_days' => 0, 'is_active_today' => false];
+        return ['streak_days' => 0, 'is_active_today' => false, 'streak_freezes' => 0, 'freeze_saved_yesterday' => false];
     }
 
     $today = date('Y-m-d');
     $yesterday = date('Y-m-d', strtotime('-1 day'));
+    $twoDaysAgo = date('Y-m-d', strtotime('-2 days'));
     $lastActive = $user['last_active_date'];
     $streak = (int)($user['streak_days'] ?? 0);
+    $freezes = (int)($user['streak_freezes'] ?? 1);
+    $lastFreezeUsed = $user['last_freeze_used_date'] ?? null;
+    $freezeSavedYesterday = ($lastFreezeUsed === $yesterday);
 
-    // Se nunca fez tarefa ou a última tarefa foi antes de ontem, a sequência quebrou e vai para 0
-    if (empty($lastActive) || ($lastActive !== $today && $lastActive !== $yesterday)) {
+    // Se faltou APENAS ontem (última atividade anteontem) e possui Escudo de Ofensiva (Streak Freeze), protege automaticamente!
+    if ($streak > 0 && $lastActive === $twoDaysAgo && $freezes > 0) {
+        $freezes = max(0, $freezes - 1);
+        $lastActive = $yesterday;
+        $freezeSavedYesterday = true;
+        try {
+            $upFreeze = $pdo->prepare("UPDATE users SET streak_freezes = ?, last_active_date = ?, last_freeze_used_date = ? WHERE id = ?");
+            $upFreeze->execute([$freezes, $yesterday, $yesterday, $userId]);
+        } catch (Exception $e) {}
+    } else if (empty($lastActive) || ($lastActive !== $today && $lastActive !== $yesterday)) {
+        // Se nunca fez tarefa ou ficou 2+ dias sem proteção, a sequência zera
         if ($streak !== 0) {
             $streak = 0;
             $up = $pdo->prepare("UPDATE users SET streak_days = 0 WHERE id = ?");
@@ -252,7 +272,9 @@ function syncUserStreak($pdo, $userId) {
 
     return [
         'streak_days' => $streak,
-        'is_active_today' => $isActiveToday
+        'is_active_today' => $isActiveToday,
+        'streak_freezes' => $freezes,
+        'freeze_saved_yesterday' => $freezeSavedYesterday
     ];
 }
 
@@ -261,19 +283,27 @@ function syncUserStreak($pdo, $userId) {
  * - Se já fez atividade hoje, mantém a sequência atual (já acesa).
  * - Se a última atividade foi ontem, incrementa a sequência (+1).
  * - Se a última atividade foi antes de ontem ou nunca, inicia em 1.
+ * - Recarrega +1 Escudo de Ofensiva (até 2) a cada múltiplo de 5 dias de ofensiva.
  */
 function recordUserActivityStreak($pdo, $userId) {
     if (!$userId) return 0;
 
-    $stmt = $pdo->prepare("SELECT streak_days, last_active_date FROM users WHERE id = ?");
-    $stmt->execute([$userId]);
-    $user = $stmt->fetch();
+    try {
+        $stmt = $pdo->prepare("SELECT streak_days, last_active_date, streak_freezes FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+    } catch (Exception $e) {
+        $stmt = $pdo->prepare("SELECT streak_days, last_active_date FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+    }
     if (!$user) return 0;
 
     $today = date('Y-m-d');
     $yesterday = date('Y-m-d', strtotime('-1 day'));
     $lastActive = $user['last_active_date'];
     $currentStreak = (int)($user['streak_days'] ?? 0);
+    $freezes = (int)($user['streak_freezes'] ?? 1);
 
     if ($lastActive === $today && $currentStreak > 0) {
         $newStreak = $currentStreak;
@@ -283,8 +313,19 @@ function recordUserActivityStreak($pdo, $userId) {
         $newStreak = 1;
     }
 
-    $up = $pdo->prepare("UPDATE users SET streak_days = ?, last_active_date = ? WHERE id = ?");
-    $up->execute([$newStreak, $today, $userId]);
+    // Recarga meritocrática: +1 escudo ao atingir múltiplos de 5 dias (teto de 2 escudos)
+    $newFreezes = $freezes;
+    if ($newStreak > $currentStreak && $newStreak % 5 === 0 && $newFreezes < 2) {
+        $newFreezes = min(2, $newFreezes + 1);
+    }
+
+    try {
+        $up = $pdo->prepare("UPDATE users SET streak_days = ?, last_active_date = ?, streak_freezes = ? WHERE id = ?");
+        $up->execute([$newStreak, $today, $newFreezes, $userId]);
+    } catch (Exception $e) {
+        $up = $pdo->prepare("UPDATE users SET streak_days = ?, last_active_date = ? WHERE id = ?");
+        $up->execute([$newStreak, $today, $userId]);
+    }
 
     return $newStreak;
 }
@@ -393,5 +434,102 @@ function getConsecutiveCorrectStreak($pdo, $userId) {
         return $streak;
     } catch (Exception $e) {
         return 0;
+    }
+}
+
+/**
+ * Caderno de Erros (por Trilha / Matéria):
+ * Retorna a contagem de questões pendentes (cuja ÚLTIMA resposta em user_answers foi is_correct = 0)
+ * agrupadas por slug da matéria, além do total geral.
+ */
+function getPendingErrorsSummaryBySubject($pdo, $userId) {
+    $summary = [
+        'by_subject' => [],
+        'total' => 0
+    ];
+    if (!$userId) {
+        return $summary;
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT s.slug, s.name, s.color_hex, COUNT(*) AS pending_count
+            FROM (
+                SELECT question_id, MAX(id) AS last_answer_id
+                FROM user_answers
+                WHERE user_id = ?
+                GROUP BY question_id
+            ) latest
+            JOIN user_answers ua ON ua.id = latest.last_answer_id
+            JOIN questions q ON q.id = ua.question_id
+            JOIN lessons l ON q.lesson_id = l.id
+            JOIN units u ON l.unit_id = u.id
+            JOIN subjects s ON u.subject_id = s.id
+            WHERE ua.is_correct = 0
+            GROUP BY s.id, s.slug, s.name, s.color_hex
+            ORDER BY s.order_index ASC, s.id ASC
+        ");
+        $stmt->execute([$userId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as $row) {
+            $count = (int)$row['pending_count'];
+            $summary['by_subject'][$row['slug']] = [
+                'slug' => $row['slug'],
+                'name' => $row['name'],
+                'color_hex' => $row['color_hex'] ?? '#e11d48',
+                'count' => $count
+            ];
+            $summary['total'] += $count;
+        }
+    } catch (Exception $e) {
+        error_log("Erro ao contabilizar Caderno de Erros por trilha: " . $e->getMessage());
+    }
+
+    return $summary;
+}
+
+/**
+ * Caderno de Erros (por Trilha / Matéria):
+ * Retorna TODAS as questões pendentes (última tentativa is_correct = 0) de uma trilha específica,
+ * sem limite de quantidade, incluindo contagem de erros acumulados por questão.
+ */
+function getPendingErrorQuestionsBySubject($pdo, $userId, $subjectSlug) {
+    if (!$userId || !$subjectSlug) {
+        return [];
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT q.id, q.exam_source, q.question_text, q.image_url, q.image_caption,
+                   q.option_a, q.option_b, q.option_c, q.option_d, q.option_e,
+                   q.correct_option, q.explanation_text, q.difficulty, q.is_boss,
+                   q.question_type, q.formula_data,
+                   COALESCE(l.title, 'Revisão') AS topic_title,
+                   COALESCE(u.title, 'Caderno de Erros') AS unit_title,
+                   latest.wrong_attempts,
+                   ua.answered_at AS last_err_at
+            FROM (
+                SELECT question_id,
+                       MAX(id) AS last_answer_id,
+                       SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS wrong_attempts
+                FROM user_answers
+                WHERE user_id = ?
+                GROUP BY question_id
+            ) latest
+            JOIN user_answers ua ON ua.id = latest.last_answer_id
+            JOIN questions q ON q.id = ua.question_id
+            JOIN lessons l ON q.lesson_id = l.id
+            JOIN units u ON l.unit_id = u.id
+            JOIN subjects s ON u.subject_id = s.id
+            WHERE ua.is_correct = 0
+              AND s.slug = ?
+            ORDER BY u.order_index ASC, l.order_index ASC, ua.answered_at ASC, ua.id ASC
+        ");
+        $stmt->execute([$userId, $subjectSlug]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        error_log("Erro ao buscar questões do Caderno de Erros: " . $e->getMessage());
+        return [];
     }
 }

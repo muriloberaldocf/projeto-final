@@ -27,7 +27,13 @@ require_once __DIR__ . '/includes/header.php';
             <?php require_once __DIR__ . '/includes/sidebar.php'; ?>
 
             <!-- CONTEÚDO PRINCIPAL DOS SIMULADOS -->
-            <section id="simuladoSection" class="lg:col-span-9 space-y-6 transition-all duration-300">
+            <?php
+            $desktopOnlyTitle = 'Simulados disponíveis no computador';
+            $desktopOnlyDesc = 'Os simulados cronometrados e cadernos oficiais do INEP foram otimizados para telas maiores. Acesse pelo computador para realizar sua prova com conforto.';
+            $desktopOnlyIcon = 'bi-stopwatch-fill';
+            require __DIR__ . '/includes/desktop_only_notice.php';
+            ?>
+            <section id="simuladoSection" class="hidden lg:block lg:col-span-9 space-y-6 transition-all duration-300">
 
                 <!-- STATE 1: Configuração do Simulado & Histórico -->
                 <div id="screenSelect" class="space-y-6">
@@ -652,7 +658,7 @@ require_once __DIR__ . '/includes/header.php';
                                 <p class="font-outfit font-extrabold text-sm mb-1">Carregando Caderno Oficial do INEP...</p>
                                 <p class="text-xs text-slate-400 max-w-md">Baixando e renderizando a prova original diretamente dos servidores do INEP para você responder ao lado.</p>
                             </div>
-                            <iframe id="inepPdfIframe" src="about:blank" class="w-full flex-1" style="height: calc(100vh - 130px); min-height: 680px;" onload="onInepIframeLoad()"></iframe>
+                            <iframe id="inepPdfIframe" src="about:blank" class="w-full flex-1" style="height: calc(100vh - 130px); min-height: 680px;" onload="window.onInepIframeLoad && onInepIframeLoad()"></iframe>
                         </div>
 
                         <!-- Coluna Direita: Cartão-Resposta Interativo Padrão ENEM -->
@@ -972,6 +978,8 @@ require_once __DIR__ . '/includes/header.php';
                 // Ajustar UI para modo foco
                 const sidebar = document.getElementById('mainSidebar');
                 if (sidebar) sidebar.classList.add('hidden');
+            document.body.classList.add('exam-focus');
+            window.scrollTo({ top: 0, behavior: 'instant' });
 
                 const headerNav = document.querySelector('header');
                 if (headerNav) headerNav.classList.add('hidden');
@@ -1337,6 +1345,8 @@ require_once __DIR__ . '/includes/header.php';
             // Ocultar Sidebar e Header para imersão completa na prova
             const sidebar = document.getElementById('mainSidebar');
             if (sidebar) sidebar.classList.add('hidden');
+            document.body.classList.add('exam-focus');
+            window.scrollTo({ top: 0, behavior: 'instant' });
 
             const headerNav = document.querySelector('header');
             if (headerNav) headerNav.classList.add('hidden');
@@ -1664,6 +1674,7 @@ require_once __DIR__ . '/includes/header.php';
 
                     const sidebar = document.getElementById('mainSidebar');
                     if (sidebar) sidebar.classList.remove('hidden');
+            document.body.classList.remove('exam-focus');
 
                     const headerNav = document.querySelector('header');
                     if (headerNav) headerNav.classList.remove('hidden');
@@ -1779,6 +1790,7 @@ require_once __DIR__ . '/includes/header.php';
                 if (res.status === 'success') {
                     const sidebar = document.getElementById('mainSidebar');
                     if (sidebar) sidebar.classList.remove('hidden');
+            document.body.classList.remove('exam-focus');
 
                     const headerNav = document.querySelector('header');
                     if (headerNav) headerNav.classList.remove('hidden');
@@ -1842,6 +1854,8 @@ require_once __DIR__ . '/includes/header.php';
                         // 1. Ocultar Sidebar e Header Superior para Foco Total
                         const sidebar = document.getElementById('mainSidebar');
                         if (sidebar) sidebar.classList.add('hidden');
+            document.body.classList.add('exam-focus');
+            window.scrollTo({ top: 0, behavior: 'instant' });
 
                         const headerNav = document.querySelector('header');
                         if (headerNav) headerNav.classList.add('hidden');
@@ -2350,6 +2364,7 @@ require_once __DIR__ . '/includes/header.php';
                     // Restaurar Sidebar e Header na tela de resultados
                     const sidebar = document.getElementById('mainSidebar');
                     if (sidebar) sidebar.classList.remove('hidden');
+            document.body.classList.remove('exam-focus');
 
                     const headerNav = document.querySelector('header');
                     if (headerNav) headerNav.classList.remove('hidden');
@@ -2600,8 +2615,17 @@ require_once __DIR__ . '/includes/header.php';
             const paramYear = urlParams.get('year');
             const paramDay  = urlParams.get('day');
             const paramSubj = urlParams.get('subject_id');
+            const autoStart = urlParams.get('auto_start') === '1';
 
-            if (paramExam) {
+            if (paramExam === 'weaknesses') {
+                selectedExam = 'weaknesses';
+                selectedCount = 15;
+                selectedTimeMinutes = 30;
+                if (autoStart) {
+                    startSimulado();
+                    return;
+                }
+            } else if (paramExam) {
                 const examCard = document.querySelector(`.exam-card[onclick*="'${paramExam}'"]`);
                 if (examCard) selectExamType(paramExam, examCard);
             }

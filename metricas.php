@@ -134,7 +134,7 @@ require_once __DIR__ . '/includes/header.php';
             </div>
 
             <!-- CARD DE DIAGNÓSTICO INTELIGENTE & AÇÃO RECOMENDADA -->
-            <div id="diagnosticoContainer" class="bg-white rounded-3xl border-2 border-slate-200 p-5 sm:p-6 shadow-[0_4px_0_0_#e2e8f0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div id="diagnosticoContainer" class="bg-white rounded-3xl border-2 border-slate-200 p-5 sm:p-6 shadow-[0_4px_0_0_#e2e8f0] flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
                 <div class="flex items-start gap-3.5">
                     <div id="diagIconWrap" class="w-12 h-12 rounded-2xl bg-indigo-50 border-2 border-indigo-200 flex items-center justify-center text-indigo-600 text-2xl shrink-0 mt-0.5">
                         <i class="bi bi-cpu-fill"></i>
@@ -150,8 +150,12 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <div id="diagActionWrap" class="hidden shrink-0 self-stretch md:self-auto flex items-center justify-end">
-                    <a id="diagActionBtn" href="dashboard.php" class="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-outfit font-black text-sm shadow-[0_3px_0_0_#312e81] transition-all">
+                <div id="diagActionWrap" class="hidden self-stretch xl:self-auto flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2 min-w-0 max-w-full">
+                    <a href="simulado.php?exam=weaknesses&auto_start=1" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-outfit font-black text-xs sm:text-sm shadow-[0_3px_0_0_#9f1239] transition-all no-underline">
+                        <i class="bi bi-bullseye"></i>
+                        <span>Mini-Simulado Pontos Fracos (15q)</span>
+                    </a>
+                    <a id="diagActionBtn" href="dashboard.php" class="w-full md:w-auto max-w-full text-center inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-outfit font-black text-xs sm:text-sm shadow-[0_3px_0_0_#312e81] transition-all no-underline">
                         <span>Praticar Agora</span>
                         <i class="bi bi-arrow-right"></i>
                     </a>

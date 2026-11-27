@@ -14,10 +14,10 @@ $userBadgeIcon = $user['avatar_icon'] ?? 'bi-person-circle';
 $userBadgeName = $badgeCatalog[$userBadgeIcon]['name'] ?? 'Estudante Padrão';
 
 $isDashboard = ($currentPage === 'dashboard.php');
-$isSimulado = ($currentPage === 'simulado.php');
+$isSimulado = ($currentPage === 'simulado.php' || $currentPage === 'provas_oficiais.php');
 $isRedacao = ($currentPage === 'redacao.php' || $currentPage === 'redacao_resultado.php');
-$isCourseGuide = in_array($currentPage, ['course_guide.php', 'guia_concorrencia.php', 'provas_oficiais.php']);
 $isMetricas = ($currentPage === 'metricas.php');
+$isFormulario = ($currentPage === 'formulario.php');
 $isLeaderboard = ($currentPage === 'leaderboard.php');
 $isProfile = ($currentPage === 'profile.php');
 ?>
@@ -51,20 +51,20 @@ $isProfile = ($currentPage === 'profile.php');
                 <span class="truncate">Redação com IA</span>
             </a>
 
-            <!-- 4. GUIA SISU & CURSOS -->
-            <a href="course_guide.php" title="Guia de Cursos, Notas de Corte do SiSU e Provas Anteriores" class="flex items-center gap-3 px-3.5 py-3 rounded-2xl font-outfit font-extrabold text-sm transition-all <?= $isCourseGuide ? 'bg-[#6842C2] text-white shadow-[0_4px_0_0_#3D256B]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
-                <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 <?= $isCourseGuide ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-600' ?>">
-                    <i class="bi bi-mortarboard-fill text-base"></i>
-                </div>
-                <span class="truncate">Guia SiSU & Cursos</span>
-            </a>
-
-            <!-- 5. RAIO-X & DESEMPENHO -->
+            <!-- 4. RAIO-X & DESEMPENHO -->
             <a href="metricas.php" title="Métricas de Desempenho e Estatísticas Pedagógicas" class="flex items-center gap-3 px-3.5 py-3 rounded-2xl font-outfit font-extrabold text-sm transition-all <?= $isMetricas ? 'bg-[#6842C2] text-white shadow-[0_4px_0_0_#3D256B]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
                 <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 <?= $isMetricas ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-600' ?>">
                     <i class="bi bi-graph-up-arrow text-base"></i>
                 </div>
                 <span class="truncate">Desempenho</span>
+            </a>
+
+            <!-- 5B. MEU FORMULÁRIO -->
+            <a href="formulario.php" title="Meu Formulário de Bolso — Matemática, Física e Química" class="flex items-center gap-3 px-3.5 py-3 rounded-2xl font-outfit font-extrabold text-sm transition-all <?= $isFormulario ? 'bg-[#6842C2] text-white shadow-[0_4px_0_0_#3D256B]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 <?= $isFormulario ? 'bg-white/20 text-white' : 'bg-violet-50 text-violet-600' ?>">
+                    <i class="bi bi-calculator-fill text-base"></i>
+                </div>
+                <span class="truncate">Meu Formulário</span>
             </a>
 
             <!-- 6. RANKING DE AMIGOS -->
@@ -97,7 +97,7 @@ $isProfile = ($currentPage === 'profile.php');
 
 <!-- 2. BOTTOM NAVIGATION BAR (APP MOBILE & TABLET: < 1024px) -->
 <nav id="bottomNavBar" class="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 dark:bg-[#181f2c]/95 backdrop-blur-md border-t-2 border-slate-200 dark:border-[#384660] shadow-[0_-4px_20px_rgba(0,0,0,0.08)] px-2 py-1.5 safe-area-bottom nav-visible">
-    <div class="max-w-md mx-auto grid grid-cols-6 gap-1 items-center">
+    <div class="max-w-md mx-auto grid grid-cols-4 gap-1 items-center">
         <!-- TRILHA -->
         <a href="dashboard.php" class="flex flex-col items-center justify-center py-1 rounded-xl transition-all <?= $isDashboard ? 'text-[#6842C2] dark:text-[#a5b4fc] font-black' : 'text-slate-400 dark:text-slate-400 hover:text-slate-600' ?>">
             <div class="w-8 h-8 rounded-xl flex items-center justify-center <?= $isDashboard ? 'bg-[#6842C2]/10 dark:bg-[#6842C2]/30 shadow-xs' : '' ?>">
@@ -106,28 +106,12 @@ $isProfile = ($currentPage === 'profile.php');
             <span class="text-[9px] font-outfit uppercase tracking-tight mt-0.5 truncate">Trilha</span>
         </a>
 
-        <!-- SIMULADOS -->
-        <a href="simulado.php" class="flex flex-col items-center justify-center py-1 rounded-xl transition-all <?= $isSimulado ? 'text-[#6842C2] dark:text-[#a5b4fc] font-black' : 'text-slate-400 dark:text-slate-400 hover:text-slate-600' ?>">
-            <div class="w-8 h-8 rounded-xl flex items-center justify-center <?= $isSimulado ? 'bg-[#6842C2]/10 dark:bg-[#6842C2]/30 shadow-xs' : '' ?>">
-                <i class="bi <?= $isSimulado ? 'bi-stopwatch-fill text-lg' : 'bi-stopwatch text-base' ?>"></i>
-            </div>
-            <span class="text-[9px] font-outfit uppercase tracking-tight mt-0.5 truncate">Simulado</span>
-        </a>
-
         <!-- REDAÇÃO -->
         <a href="redacao.php" class="flex flex-col items-center justify-center py-1 rounded-xl transition-all <?= $isRedacao ? 'text-[#6842C2] dark:text-[#a5b4fc] font-black' : 'text-slate-400 dark:text-slate-400 hover:text-slate-600' ?>">
             <div class="w-8 h-8 rounded-xl flex items-center justify-center <?= $isRedacao ? 'bg-[#6842C2]/10 dark:bg-[#6842C2]/30 shadow-xs' : '' ?>">
                 <i class="bi <?= $isRedacao ? 'bi-pen-fill text-lg' : 'bi-pen text-base' ?>"></i>
             </div>
             <span class="text-[9px] font-outfit uppercase tracking-tight mt-0.5 truncate">Redação</span>
-        </a>
-
-        <!-- SISU & CURSOS -->
-        <a href="course_guide.php" class="flex flex-col items-center justify-center py-1 rounded-xl transition-all <?= $isCourseGuide ? 'text-[#6842C2] dark:text-[#a5b4fc] font-black' : 'text-slate-400 dark:text-slate-400 hover:text-slate-600' ?>">
-            <div class="w-8 h-8 rounded-xl flex items-center justify-center <?= $isCourseGuide ? 'bg-[#6842C2]/10 dark:bg-[#6842C2]/30 shadow-xs' : '' ?>">
-                <i class="bi <?= $isCourseGuide ? 'bi-mortarboard-fill text-lg' : 'bi-mortarboard text-base' ?>"></i>
-            </div>
-            <span class="text-[9px] font-outfit uppercase tracking-tight mt-0.5 truncate">SiSU</span>
         </a>
 
         <!-- AMIGOS -->

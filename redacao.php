@@ -423,80 +423,7 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
 
                     <!-- GRID DE CARDS DOS TEMAS -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="gridTemas">
-                        <?php foreach ($temas as $t): ?>
-                            <?php
-                            $bancaUpper = strtoupper($t['banca'] ?? 'ENEM');
-                            $corBanca = [
-                                'ENEM' => 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700',
-                                'UNESP' => 'bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-700',
-                                'FUVEST' => 'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-700',
-                                'UNICAMP' => 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-700',
-                                'UERJ' => 'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-700',
-                                'SIMULADO' => 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700',
-                                'POSSIVEIS' => 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700',
-                                'REDIGIR' => 'bg-red-100 text-red-900 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-700'
-                            ][$bancaUpper] ?? 'bg-indigo-100 text-indigo-900 border-indigo-300';
-                            ?>
-                            <div class="tema-card bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-5 shadow-sm hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500 transition-all flex flex-col justify-between gap-4 cursor-pointer group" onclick="iniciarEscritaComTema(<?= $t['id'] ?>, 'escrita')" data-id="<?= $t['id'] ?>" data-banca="<?= $bancaUpper ?>" data-titulo="<?= htmlspecialchars($t['titulo']) ?>" data-eixo="<?= htmlspecialchars($t['eixo_tematico'] ?? '') ?>" title="Clique para abrir e começar a escrever esta redação">
-                                <div class="space-y-2.5">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            <span class="px-2.5 py-0.5 rounded-lg border text-[11px] font-outfit font-black uppercase <?= $corBanca ?>">
-                                                <?php if ($bancaUpper === 'POSSIVEIS'): ?>
-                                                    💡 Possível Tema <?= htmlspecialchars($t['ano'] ?? '') ?>
-                                                <?php elseif ($bancaUpper === 'REDIGIR'): ?>
-                                                    📚 Redigir <?= htmlspecialchars($t['ano'] ?? '') ?>
-                                                <?php else: ?>
-                                                    <?php 
-                                                    $origemUpper = strtoupper($t['origem'] ?? '');
-                                                    if (strpos($origemUpper, 'PPL') !== false): ?>
-                                                        🔒 <?= $bancaUpper ?> <?= htmlspecialchars($t['ano'] ?? '') ?> • PPL / Reaplicação
-                                                    <?php elseif (strpos($origemUpper, '2ª') !== false || strpos($origemUpper, '2A') !== false): ?>
-                                                        📝 <?= $bancaUpper ?> <?= htmlspecialchars($t['ano'] ?? '') ?> • 2ª Aplicação
-                                                    <?php else: ?>
-                                                        🏛️ <?= $bancaUpper ?> <?= htmlspecialchars($t['ano'] ?? '') ?> • Regular (1ª)
-                                                    <?php endif; ?>
-                                                <?php endif; ?>
-                                            </span>
-                                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
-                                                <?= htmlspecialchars($t['eixo_tematico'] ?? 'Geral') ?>
-                                            </span>
-                                        </div>
-                                        <span class="text-[11px] text-slate-400 font-bold shrink-0">
-                                            <?= htmlspecialchars($t['genero_textual'] ?? 'Dissertativo') ?>
-                                        </span>
-                                    </div>
-
-                                    <h3 class="font-outfit font-extrabold text-base text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                                        <?= htmlspecialchars($t['titulo']) ?>
-                                    </h3>
-
-                                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
-                                        <?= htmlspecialchars($t['descricao']) ?>
-                                    </p>
-                                </div>
-
-                                <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-2" onclick="event.stopPropagation()">
-                                    <div class="flex items-center gap-1.5">
-                                        <a href="visualizar_pdf.php?id=<?= $t['id'] ?>&download=1" target="_blank" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-outfit font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm" title="Baixar arquivo da proposta">
-                                            <i class="bi bi-file-earmark-pdf-fill text-rose-500"></i>
-                                            <span class="hidden sm:inline">PDF</span>
-                                        </a>
-                                        <button type="button" onclick="iniciarEscritaComTema(<?= $t['id'] ?>, 'leitura')" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 font-outfit font-bold text-xs transition-all flex items-center gap-1.5" title="Ver coletânea em tela de leitura">
-                                            <i class="bi bi-book-half"></i>
-                                            <span>Textos</span>
-                                        </button>
-                                    </div>
-
-                                    <button type="button" onclick="iniciarEscritaComTema(<?= $t['id'] ?>, 'escrita')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-outfit font-black text-xs shadow-sm transition-all flex items-center gap-1.5" title="Abrir folha oficial e começar a redação">
-                                        <span>Iniciar Redação</span>
-                                        <i class="bi bi-pencil-square"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="gridTemas"></div>
                 </div>
 
                 <!-- ========================================================================= -->
@@ -1164,7 +1091,81 @@ require_once __DIR__ . '/includes/header.php';
     <!-- SCRIPTS JS DO PORTAL DA REDAÇÃO -->
     <script>
         // Dados de todos os temas injetados para consulta instantânea sem delay (com escape seguro de tags HTML)
-        const TODOS_TEMAS = <?= json_encode($temas, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        const TODOS_TEMAS = <?= json_encode(array_map(function($t){ unset($t['textos_motivadores']); return $t; }, $temas), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+        const _textosCache = {};
+        function garantirTextosTema(tema) {
+            if (!tema) return Promise.resolve(tema);
+            if (tema.textos_motivadores !== undefined) return Promise.resolve(tema);
+            if (_textosCache[tema.id]) return _textosCache[tema.id];
+            _textosCache[tema.id] = fetch('api/get_redacao_tema.php?id=' + encodeURIComponent(tema.id), {credentials: 'same-origin'})
+                .then(r => r.json())
+                .then(j => { tema.textos_motivadores = (j && j.success) ? (j.textos_motivadores || '') : ''; return tema; })
+                .catch(() => { tema.textos_motivadores = ''; delete _textosCache[tema.id]; return tema; });
+            return _textosCache[tema.id];
+        }
+
+        function renderizarCardsTemas() {
+            const grid = document.getElementById('gridTemas');
+            if (!grid) return;
+            const cores = {
+                ENEM: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700',
+                UNESP: 'bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-700',
+                FUVEST: 'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-700',
+                UNICAMP: 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-700',
+                UERJ: 'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-700',
+                SIMULADO: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700',
+                POSSIVEIS: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700',
+                REDIGIR: 'bg-red-100 text-red-900 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-700'
+            };
+            const corPadrao = 'bg-indigo-100 text-indigo-900 border-indigo-300';
+            const esc = v => escapeHtml(String(v ?? ''));
+            grid.innerHTML = TODOS_TEMAS.map(t => {
+                const banca = String(t.banca || 'ENEM').toUpperCase();
+                const corBanca = cores[banca] || corPadrao;
+                const ano = esc(t.ano);
+                let rotulo;
+                if (banca === 'POSSIVEIS') {
+                    rotulo = `💡 Possível Tema ${ano}`;
+                } else if (banca === 'REDIGIR') {
+                    rotulo = `📚 Redigir ${ano}`;
+                } else {
+                    const origem = String(t.origem || '').toUpperCase();
+                    if (origem.includes('PPL')) rotulo = `🔒 ${esc(banca)} ${ano} • PPL / Reaplicação`;
+                    else if (origem.includes('2ª') || origem.includes('2A')) rotulo = `📝 ${esc(banca)} ${ano} • 2ª Aplicação`;
+                    else rotulo = `🏛️ ${esc(banca)} ${ano} • Regular (1ª)`;
+                }
+                const id = parseInt(t.id, 10);
+                return `<div class="tema-card bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-5 shadow-sm hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500 transition-all flex flex-col justify-between gap-4 cursor-pointer group" onclick="iniciarEscritaComTema(${id}, 'escrita')" data-id="${id}" data-banca="${esc(banca)}" data-titulo="${esc(t.titulo)}" data-eixo="${esc(t.eixo_tematico)}" title="Clique para abrir e começar a escrever esta redação">
+                    <div class="space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="px-2.5 py-0.5 rounded-lg border text-[11px] font-outfit font-black uppercase ${corBanca}">${rotulo}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold">${esc(t.eixo_tematico || 'Geral')}</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400 font-bold break-words">${esc(t.genero_textual || 'Dissertativo')}</span>
+                        </div>
+                        <h3 class="font-outfit font-extrabold text-base text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">${esc(t.titulo)}</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">${esc(t.descricao)}</p>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-2" onclick="event.stopPropagation()">
+                        <div class="flex items-center gap-1.5">
+                            <a href="visualizar_pdf.php?id=${id}&download=1" target="_blank" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-outfit font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm" title="Baixar arquivo da proposta">
+                                <i class="bi bi-file-earmark-pdf-fill text-rose-500"></i>
+                                <span class="hidden sm:inline">PDF</span>
+                            </a>
+                            <button type="button" onclick="iniciarEscritaComTema(${id}, 'leitura')" class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 font-outfit font-bold text-xs transition-all flex items-center gap-1.5" title="Ver coletânea em tela de leitura">
+                                <i class="bi bi-book-half"></i>
+                                <span>Textos</span>
+                            </button>
+                        </div>
+                        <button type="button" onclick="iniciarEscritaComTema(${id}, 'escrita')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-outfit font-black text-xs shadow-sm transition-all flex items-center gap-1.5" title="Abrir folha oficial e começar a redação">
+                            <span>Iniciar Redação</span>
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
 
         // Alternância do Modo Simulado (Oculta Sidebar, Banner e Abas para Foco Total em Tela Cheia)
         function aplicarModoSimulado(ativo) {
@@ -1896,16 +1897,19 @@ require_once __DIR__ . '/includes/header.php';
                 if (conteudo && !conteudo.dataset.rendered) {
                     const tema = TODOS_TEMAS.find(t => parseInt(t.id) === parseInt(id));
                     if (tema) {
-                        let htmlOri = '';
-                        if (tema.orientacoes_especificas || tema.descricao) {
-                            htmlOri = `
-                                <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-900 dark:text-amber-200 font-medium">
-                                    <strong>Orientações ${escapeHtml(tema.banca || 'Oficiais')}:</strong> ${escapeHtml(tema.orientacoes_especificas || tema.descricao || '')}
-                                </div>
-                            `;
-                        }
-                        conteudo.innerHTML = htmlOri + renderizarTextosMotivadores(tema.textos_motivadores);
-                        conteudo.dataset.rendered = "true";
+                        conteudo.innerHTML = '<p class="text-xs text-slate-400">Carregando textos...</p>';
+                        garantirTextosTema(tema).then(() => {
+                            let htmlOri = '';
+                            if (tema.orientacoes_especificas || tema.descricao) {
+                                htmlOri = `
+                                    <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-900 dark:text-amber-200 font-medium">
+                                        <strong>Orientações ${escapeHtml(tema.banca || 'Oficiais')}:</strong> ${escapeHtml(tema.orientacoes_especificas || tema.descricao || '')}
+                                    </div>
+                                `;
+                            }
+                            conteudo.innerHTML = htmlOri + renderizarTextosMotivadores(tema.textos_motivadores);
+                            conteudo.dataset.rendered = "true";
+                        });
                     }
                 }
 
@@ -2421,13 +2425,15 @@ require_once __DIR__ . '/includes/header.php';
                     } catch (e) {
                         console.warn('LocalStorage error:', e);
                     }
-                    const freshHtml = renderizarTextosMotivadores(tema.textos_motivadores);
-                    const c1 = document.getElementById('letrusTextosEtapa1');
-                    const c2 = document.getElementById('letrusTextosSplit');
-                    if (c1) c1.innerHTML = freshHtml;
-                    if (c2) c2.innerHTML = freshHtml;
-                    setCorGrifoAtiva(corGrifoAtiva);
-                    atualizarContadorGrifos();
+                    garantirTextosTema(tema).then(() => {
+                        const freshHtml = renderizarTextosMotivadores(tema.textos_motivadores);
+                        const c1 = document.getElementById('letrusTextosEtapa1');
+                        const c2 = document.getElementById('letrusTextosSplit');
+                        if (c1) c1.innerHTML = freshHtml;
+                        if (c2) c2.innerHTML = freshHtml;
+                        setCorGrifoAtiva(corGrifoAtiva);
+                        atualizarContadorGrifos();
+                    });
                 }
             });
         }
@@ -2671,18 +2677,35 @@ require_once __DIR__ . '/includes/header.php';
                     } catch (e) {
                         console.warn('LocalStorage inacessível:', e);
                     }
-                    const rendered = savedHtml || renderizarTextosMotivadores(tema.textos_motivadores);
-
-                    if (containerTextos1) {
-                        containerTextos1.innerHTML = rendered;
-                        reatacharEventosMarks(containerTextos1);
+                    if (savedHtml) {
+                        if (containerTextos1) {
+                            containerTextos1.innerHTML = savedHtml;
+                            reatacharEventosMarks(containerTextos1);
+                        }
+                        if (splitTextos) {
+                            splitTextos.innerHTML = savedHtml;
+                            reatacharEventosMarks(splitTextos);
+                        }
+                        atualizarContadorGrifos();
+                    } else {
+                        const loadingHtml = '<p class="text-xs text-slate-400">Carregando textos...</p>';
+                        if (containerTextos1) containerTextos1.innerHTML = loadingHtml;
+                        if (splitTextos) splitTextos.innerHTML = loadingHtml;
+                        garantirTextosTema(tema).then(() => {
+                            if (document.getElementById('temaSelect')?.value != String(tema.id)) return;
+                            const rendered = renderizarTextosMotivadores(tema.textos_motivadores);
+                            if (containerTextos1) {
+                                containerTextos1.innerHTML = rendered;
+                                reatacharEventosMarks(containerTextos1);
+                            }
+                            if (splitTextos) {
+                                splitTextos.innerHTML = rendered;
+                                reatacharEventosMarks(splitTextos);
+                            }
+                            atualizarContadorGrifos();
+                        });
                     }
-                    if (splitTextos) {
-                        splitTextos.innerHTML = rendered;
-                        reatacharEventosMarks(splitTextos);
-                    }
 
-                    atualizarContadorGrifos();
                     carregarRascunho(tema.id);
                     setCorGrifoAtiva(corGrifoAtiva || 'amarelo');
                 }
@@ -3165,6 +3188,7 @@ require_once __DIR__ . '/includes/header.php';
         // INICIALIZAÇÃO
         // =========================================================================
         document.addEventListener('DOMContentLoaded', () => {
+            renderizarCardsTemas();
             // Sincronizar scroll do gutter com o textarea
             const textarea = document.getElementById('textoRedacao');
             const gutter = document.getElementById('gutterLinhas');
