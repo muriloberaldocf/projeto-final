@@ -1,12 +1,12 @@
 <?php
 /**
- * PÁGINA: MEU FORMULÁRIO DE BOLSO — HIPOGABARITO
+ * PÁGINA: MINHAS FÓRMULAS — HIPOGABARITO
  * Consulta rápida e rastreador de domínio de todas as fórmulas de Matemática, Física e Química.
  */
 require_once __DIR__ . '/config/db.php';
 checkAuth();
 
-$pageTitle = 'Meu Formulário de Bolso — HipoGabarito';
+$pageTitle = 'Minhas Fórmulas — HipoGabarito';
 $currentPage = 'formulario.php';
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -24,7 +24,7 @@ require_once __DIR__ . '/includes/header.php';
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold uppercase tracking-wider mb-2">
                             <i class="bi bi-calculator-fill text-amber-300"></i> Formulário Interativo
                         </span>
-                        <h1 class="font-outfit font-black text-2xl sm:text-3xl mb-1">Meu Formulário de Bolso</h1>
+                        <h1 class="font-outfit font-black text-2xl sm:text-3xl mb-1">Minhas Fórmulas</h1>
                         <p class="text-xs sm:text-sm text-indigo-100 max-w-xl mb-0">
                             Consulte todas as fórmulas essenciais de Matemática, Física e Química, acompanhe quais já dominou e treine no estilo Duolingo!
                         </p>
@@ -195,7 +195,7 @@ require_once __DIR__ . '/includes/header.php';
 
             renderFormulasList();
         } catch (err) {
-            console.error('Erro ao carregar Meu Formulário:', err);
+            console.error('Erro ao carregar Minhas Fórmulas:', err);
         }
     });
 </script>

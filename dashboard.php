@@ -103,9 +103,10 @@ require_once __DIR__ . '/includes/header.php';
                         <h2 class="font-outfit font-black text-xl sm:text-2xl mb-1">Olá, <?= htmlspecialchars(explode(' ', $user['name'] ?? 'Estudante')[0]) ?>!</h2>
                         <p class="text-xs sm:text-sm text-indigo-100 font-medium mb-0">Escolha um tópico na trilha abaixo e arrase nos vestibulares!</p>
                     </div>
-                    <a href="formulario.php" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-outfit font-extrabold text-xs border border-white/25 no-underline shrink-0 transition-all z-10">
+                    <?php $showFormulasBtn = in_array($initialSubjectSlug, ['matematica', 'fisica', 'quimica'], true); ?>
+                    <a id="bannerFormulasBtn" href="formulario.php" class="hidden <?= $showFormulasBtn ? 'sm:inline-flex' : '' ?> items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-outfit font-extrabold text-xs border border-white/25 no-underline shrink-0 transition-all z-10">
                         <i class="bi bi-calculator-fill text-amber-300"></i>
-                        <span>Meu Formulário</span>
+                        <span>Minhas Fórmulas</span>
                     </a>
                 </div>
 
@@ -511,6 +512,10 @@ require_once __DIR__ . '/includes/header.php';
 
         function loadRoadmap(subjectSlug) {
             currentSubject = subjectSlug;
+            const formulasBtn = document.getElementById('bannerFormulasBtn');
+            if (formulasBtn) {
+                formulasBtn.classList.toggle('sm:inline-flex', ['matematica', 'fisica', 'quimica'].includes(subjectSlug));
+            }
 
             fetch(`api/get_roadmap.php?subject=${subjectSlug}`)
                 .then(res => res.json())

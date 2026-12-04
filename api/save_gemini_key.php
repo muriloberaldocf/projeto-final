@@ -75,6 +75,7 @@ if ($httpCode !== 200) {
 
 // Salvar na sessão
 $_SESSION['custom_gemini_api_key'] = $apiKey;
+$_SESSION['custom_gemini_model'] = $model;
 
 // Tentar gravar no .env do projeto
 $envPath = __DIR__ . '/../.env';

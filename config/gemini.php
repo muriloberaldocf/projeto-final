@@ -19,11 +19,17 @@ if (!function_exists('getGeminiConfig')) {
             $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         }
 
-        $model = getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? 'gemini-3.5-flash-lite');
+        $model = '';
+        if (!empty($_SESSION['custom_gemini_model'])) {
+            $model = trim($_SESSION['custom_gemini_model']);
+        }
+        if (empty($model)) {
+            $model = getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash');
+        }
 
         return [
             'api_key' => trim($apiKey),
-            'model'   => trim($model ?: 'gemini-3.5-flash-lite'),
+            'model'   => trim($model ?: 'gemini-2.5-flash'),
         ];
     }
 }
@@ -76,7 +82,7 @@ if (!function_exists('callGeminiForEssay')) {
 
         // Se falhar por sobrecarga transitória (503 / 500) ou modelo indisponível, tentar automaticamente modelos alternativos
         if (!$result['success'] && in_array($result['http_code'] ?? 0, [500, 503, 404])) {
-            $fallbackModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+            $fallbackModels = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-flash-lite-latest'];
             foreach ($fallbackModels as $fb) {
                 if ($fb !== $model) {
                     $result = executeGeminiCurl($fb, $apiKey, $requestBody);

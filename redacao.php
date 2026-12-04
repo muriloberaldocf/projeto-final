@@ -834,7 +834,7 @@ require_once __DIR__ . '/includes/header.php';
                                     <div class="pt-4 border-t border-slate-100 dark:border-slate-700">
                                         <button type="submit" id="btnSubmitRedacao" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-outfit font-black text-base shadow-[0_5px_0_0_#3730a3] active:translate-y-1 active:shadow-none transition-all flex items-center justify-center gap-2">
                                             <i class="bi bi-magic text-xl"></i>
-                                            <span>Corrigir com IA (Gemini 3.5) 🚀</span>
+                                            <span>Corrigir com IA (<?= htmlspecialchars($geminiConfig['model']) ?>) 🚀</span>
                                         </button>
                                     </div>
                                 </form>
@@ -1059,8 +1059,9 @@ require_once __DIR__ . '/includes/header.php';
                         Modelo de Inteligência Artificial:
                     </label>
                     <select id="modalModelSelect" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none">
-                        <option value="gemini-2.5-flash" selected>Gemini 2.5 Flash (Recomendado - Rápido & Inteligente)</option>
-                        <option value="gemini-2.5-pro">Gemini 2.5 Pro (Raciocínio Profundo)</option>
+                        <option value="gemini-2.5-flash" <?= $geminiConfig['model'] === 'gemini-2.5-flash' ? 'selected' : '' ?>>Gemini 2.5 Flash (Recomendado - Rápido & Inteligente)</option>
+                        <option value="gemini-2.5-pro" <?= $geminiConfig['model'] === 'gemini-2.5-pro' ? 'selected' : '' ?>>Gemini 2.5 Pro (Raciocínio Profundo)</option>
+                        <option value="gemini-flash-lite-latest" <?= $geminiConfig['model'] === 'gemini-flash-lite-latest' ? 'selected' : '' ?>>Gemini Flash Lite (Ultra Rápido)</option>
                     </select>
                 </div>
 
@@ -3049,8 +3050,9 @@ require_once __DIR__ . '/includes/header.php';
             formData.set('tema_custom', document.getElementById('temaCustom')?.value || '');
             formData.set('banca', banca);
 
+            const activeGeminiModel = <?= json_encode($geminiConfig['model']) ?>;
             btn.disabled = true;
-            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Avaliando com Gemini 3.5...`;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Avaliando com ${activeGeminiModel}...`;
 
             Swal.fire({
                 title: `Avaliando Redação (${banca})...`,
@@ -3091,7 +3093,7 @@ require_once __DIR__ . '/includes/header.php';
                     });
                 } else {
                     btn.disabled = false;
-                    btn.innerHTML = `<i class="bi bi-magic text-xl"></i><span>Corrigir com IA (Gemini) 🚀</span>`;
+                    btn.innerHTML = `<i class="bi bi-magic text-xl"></i><span>Corrigir com IA (${activeGeminiModel}) 🚀</span>`;
 
                     const isKeyError = ['missing_key', 'invalid_or_leaked_key', 'prepayment_depleted', 'forbidden'].includes(data.error_type) || data.http_code === 403 || data.http_code === 402;
 
@@ -3112,7 +3114,7 @@ require_once __DIR__ . '/includes/header.php';
             })
             .catch(err => {
                 btn.disabled = false;
-                btn.innerHTML = `<i class="bi bi-magic text-xl"></i><span>Corrigir com IA (Gemini) 🚀</span>`;
+                btn.innerHTML = `<i class="bi bi-magic text-xl"></i><span>Corrigir com IA (${activeGeminiModel}) 🚀</span>`;
                 Swal.fire({
                     icon: 'error',
                     title: 'Falha na Conexão',

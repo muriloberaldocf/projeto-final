@@ -59,12 +59,12 @@ $isProfile = ($currentPage === 'profile.php');
                 <span class="truncate">Desempenho</span>
             </a>
 
-            <!-- 5B. MEU FORMULÁRIO -->
-            <a href="formulario.php" title="Meu Formulário de Bolso — Matemática, Física e Química" class="flex items-center gap-3 px-3.5 py-3 rounded-2xl font-outfit font-extrabold text-sm transition-all <?= $isFormulario ? 'bg-[#6842C2] text-white shadow-[0_4px_0_0_#3D256B]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
+            <!-- 5B. MINHAS FÓRMULAS -->
+            <a href="formulario.php" title="Minhas Fórmulas — Matemática, Física e Química" class="flex items-center gap-3 px-3.5 py-3 rounded-2xl font-outfit font-extrabold text-sm transition-all <?= $isFormulario ? 'bg-[#6842C2] text-white shadow-[0_4px_0_0_#3D256B]' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
                 <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 <?= $isFormulario ? 'bg-white/20 text-white' : 'bg-violet-50 text-violet-600' ?>">
                     <i class="bi bi-calculator-fill text-base"></i>
                 </div>
-                <span class="truncate">Meu Formulário</span>
+                <span class="truncate">Minhas Fórmulas</span>
             </a>
 
             <!-- 6. RANKING DE AMIGOS -->

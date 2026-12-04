@@ -7,6 +7,7 @@ require_once __DIR__ . '/../config/db.php';
 
 $userId = $_SESSION['user_id'] ?? 0;
 if (!$userId) {
+    http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Usuário não autenticado']);
     exit;
 }
@@ -17,6 +18,7 @@ $avatarIcon = trim($data['avatar_icon'] ?? 'bi-person-circle');
 $badgesCatalog = getAvatarBadgesCatalog();
 
 if (!array_key_exists($avatarIcon, $badgesCatalog)) {
+    http_response_code(400);
     echo json_encode(['success' => false, 'message' => 'Avatar inválido']);
     exit;
 }
@@ -28,6 +30,7 @@ $userXp = (int) $stmtUser->fetchColumn();
 
 $requiredXp = $badgesCatalog[$avatarIcon]['xp'];
 if ($userXp < $requiredXp) {
+    http_response_code(400);
     echo json_encode(['success' => false, 'message' => "Você precisa de no mínimo {$requiredXp} XP para desbloquear esta recompensa do Hipopótamo!"]);
     exit;
 }

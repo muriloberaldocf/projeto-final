@@ -7,6 +7,7 @@ require_once __DIR__ . '/../config/db.php';
 
 $userId = $_SESSION['user_id'] ?? 0;
 if (!$userId) {
+    http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Usuário não autenticado.']);
     exit;
 }
@@ -17,6 +18,7 @@ $frame = trim($data['frame'] ?? 'frame-indigo');
 $frameCatalog = getAvatarFramesCatalog();
 
 if (!array_key_exists($frame, $frameCatalog)) {
+    http_response_code(400);
     echo json_encode(['success' => false, 'message' => 'Moldura inválida.']);
     exit;
 }
@@ -28,6 +30,7 @@ $userXp = (int) $stmtUser->fetchColumn();
 $requiredXp = $frameCatalog[$frame]['xp'];
 
 if ($userXp < $requiredXp) {
+    http_response_code(400);
     echo json_encode([
         'success' => false,
         'message' => "Você precisa de {$requiredXp} XP para desbloquear a Moldura {$frameCatalog[$frame]['name']}! Seu XP atual: {$userXp} XP."
